@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { apiJson } from "../api/client";
 import { parseProductImageRead } from "../domain/product-media";
@@ -52,6 +52,10 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
       .finally(() => { if (!controller.signal.aborted) setImageLoading(false); });
     return () => controller.abort();
   }, [story?.id, story?.imageId, token, imageRetry]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", state => { if (state !== "active") setImageLease(null); });
+    return () => subscription.remove();
+  }, []);
   useEffect(() => {
     if (!imageLease) return;
     const remaining = Math.max(0, imageLease.expiresAt - Date.now());
@@ -161,7 +165,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
           <Text style={s.label}>متن روایت</Text><TextInput accessibilityLabel="متن روایت" style={[s.input,s.multiline]} multiline value={draft.body} maxLength={10000} editable={!busy && !confirmation && (!story || story.version < 2147483647)} onChangeText={body => setDraft(value => ({ ...value, body }))} />
           <View style={s.card}>
             <Text style={s.label}>تصویر روایت</Text>
-            <Text style={s.text}>یک تصویر برای هر روایت. فرمت‌های JPEG، PNG و WebP پذیرفته می‌شوند؛ سرور تصویر را به WebP تبدیل و نسخه اصلی را در فضای خصوصی نگهداری می‌کند. حداکثر حجم فایل ۵ مگابایت است.</Text>
+            <Text style={s.text}>یک تصویر برای هر روایت. فرمت‌های JPEG، PNG و WebP پذیرفته می‌شوند؛ سرور تصویر را پس از پاک‌سازی فراداده به WebP تبدیل و نسخه پردازش‌شده را در فضای خصوصی ذخیره می‌کند. حداکثر حجم فایل ۵ مگابایت است.</Text>
             {story.imageId ? <>
               {imageLease ? <Image accessibilityLabel="تصویر روایت" source={{ uri: imageLease.url }} resizeMode="contain" style={s.storyImage} /> : imageLoading ? <ActivityIndicator color="#07858f" /> : <Text style={s.text}>{imageError || "پیش‌نمایش تصویر دریافت نشده یا مهلت لینک آن پایان یافته است."}</Text>}
               {!imageLease ? <Button label="دریافت دوباره تصویر" disabled={busy || imageLoading} onPress={() => setImageRetry(value => value + 1)} /> : null}
