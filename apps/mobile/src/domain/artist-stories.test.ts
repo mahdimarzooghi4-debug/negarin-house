@@ -3,7 +3,7 @@ vi.mock("../api/client", () => ({ apiJson: vi.fn(), getApiBaseUrl: vi.fn() }));
 vi.mock("expo-secure-store", () => ({ getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 import { apiJson, getApiBaseUrl } from "../api/client";
 import * as SecureStore from "expo-secure-store";
-import { changeOwnStory, createOwnStory, normalizeStoryText, parseOwnStories, readStoryWorkspace, type OwnStory } from "./artist-stories";
+import { changeOwnStory, changeOwnStoryImage, createOwnStory, maxStoryImageBytes, normalizeStoryText, parseOwnStories, readStoryWorkspace, storyImageUploadCommand, type OwnStory } from "./artist-stories";
 const artistId = "00000000-0000-4000-8000-000000000001";
 const storyId = "00000000-0000-4000-8000-000000000002";
 const otherId = "00000000-0000-4000-8000-000000000003";
@@ -130,6 +130,52 @@ describe("native artist story authoring", () => {
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
     expect(writes()).toHaveLength(2);
+  });
+  it("validates image picker output and server base64 limits before upload", () => {
+    expect(storyImageUploadCommand(initial, { type: "image", base64: "aGVsbG8=" })).toEqual({ version: 1, base64: "aGVsbG8=" });
+    for (const asset of [{ type: "video", base64: "aGVsbG8=" }, { type: "image", base64: "" },
+      { type: "image", base64: "A===" }, { type: "image", base64: "abc" },
+      { type: "image", base64: "A".repeat(Math.ceil(maxStoryImageBytes / 3) * 4 + 4) }]) {
+      expect(storyImageUploadCommand(initial, asset)).toBeNull();
+    }
+    expect(storyImageUploadCommand({ ...initial, version: 2147483647 }, { type: "image", base64: "aGVsbG8=" })).toBeNull();
+  });
+  it("uploads a story image with the exact revision and independently confirms unpublishing", async () => {
+    const uploaded = { ...live, version: 3, published: false, publishedAt: null, imageId };
+    scopedResponses([live], uploaded, [uploaded]);
+    expect(await changeOwnStoryImage("token", live, { kind: "upload", base64: "aGVsbG8=" })).toEqual(uploaded);
+    expect(vi.mocked(apiJson).mock.calls.filter(([path, , options]) => path === root + "/" + storyId + "/image" && options?.method === "POST"))
+      .toEqual([[root + "/" + storyId + "/image", "token", { method: "POST", body: JSON.stringify({ version: 2, base64: "aGVsbG8=" }) }]]);
+  });
+  it("removes the active story image without deleting historical media or changing other fields", async () => {
+    const before = { ...initial, imageId };
+    const after = { ...before, imageId: null, version: 2 };
+    scopedResponses([before], after, [after]);
+    expect(await changeOwnStoryImage("token", before, { kind: "remove" })).toEqual(after);
+    expect(vi.mocked(apiJson).mock.calls.filter(([path, , options]) => path === root + "/" + storyId + "/image" && options?.method === "DELETE"))
+      .toEqual([[root + "/" + storyId + "/image", "token", { method: "DELETE", body: JSON.stringify({ version: 1 }) }]]);
+  });
+  it("blocks stale image commands and never replays an ambiguous upload", async () => {
+    scopedResponses([{ ...initial, title: "تغییر همزمان" }]);
+    await expect(changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" })).rejects.toThrow();
+    expect(vi.mocked(apiJson).mock.calls.filter(([, , options]) => options?.method === "POST")).toHaveLength(0);
+    scopedResponses([initial], new Error("network lost"));
+    await expect(changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" })).rejects.toThrow("network lost");
+    expect(vi.mocked(apiJson).mock.calls.filter(([path, , options]) => path === root + "/" + storyId + "/image" && options?.method === "POST")).toHaveLength(1);
+  });
+  it("rejects contradictory image acknowledgements and readbacks", async () => {
+    scopedResponses([initial], { ...initial, version: 2, imageId: null });
+    await expect(changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" })).rejects.toThrow();
+    const uploaded = { ...initial, version: 2, imageId };
+    scopedResponses([initial], uploaded, [{ ...uploaded, imageId: otherId }]);
+    await expect(changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" })).rejects.toThrow();
+    expect(vi.mocked(apiJson).mock.calls.filter(([path, , options]) => path === root + "/" + storyId + "/image" && options?.method === "POST")).toHaveLength(2);
+  });
+  it("requires an existing image to remove and refuses media mutation after abort", async () => {
+    await expect(changeOwnStoryImage("token", initial, { kind: "remove" })).rejects.toThrow();
+    const controller = new AbortController(); controller.abort();
+    await expect(changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" }, controller.signal)).rejects.toThrow();
+    expect(apiJson).not.toHaveBeenCalled();
   });
   it("does not dispatch on abort", async () => {
     const controller = new AbortController();
