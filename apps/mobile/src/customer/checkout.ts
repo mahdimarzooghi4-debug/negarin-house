@@ -19,8 +19,18 @@ export function selectReview(snapshot: CheckoutSnapshot, addressId: string): Che
   return { cartVersion: snapshot.cart.version, addressBookVersion: snapshot.book.version, address: { ...address }, subtotalToman: snapshot.cart.subtotalToman!, items: snapshot.cart.items.map(item => ({ ...item, product: item.product ? { ...item.product } : null })) };
 }
 export function sameReview(before: CheckoutReview, after: CheckoutReview): boolean {
-  // Both objects are canonical projections from the validated API parsers.
-  return JSON.stringify(before) === JSON.stringify(after);
+  const a = before.address; const b = after.address;
+  return before.cartVersion === after.cartVersion && before.addressBookVersion === after.addressBookVersion &&
+    before.subtotalToman === after.subtotalToman && a.id === b.id && a.isDefault === b.isDefault &&
+    a.recipientName === b.recipientName && a.recipientPhone === b.recipientPhone && a.province === b.province &&
+    a.city === b.city && a.postalCode === b.postalCode && a.fullAddress === b.fullAddress &&
+    before.items.length === after.items.length && before.items.every((item, index) => {
+      const other = after.items[index];
+      return !!other && item.productId === other.productId && item.quantity === other.quantity &&
+        item.status === other.status && item.lineSubtotalToman === other.lineSubtotalToman &&
+        item.product?.id === other.product?.id && item.product?.title === other.product?.title &&
+        item.product?.priceToman === other.product?.priceToman && item.product?.coverImageId === other.product?.coverImageId;
+    });
 }
 export async function refreshReview(token: string, previous: CheckoutReview, signal?: AbortSignal): Promise<CheckoutReview> {
   const fresh = selectReview(await readCheckout(token, signal), previous.address.id);
