@@ -112,7 +112,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
         try {
           const latest = (await readOwnStories(token, artistId, signal)).find(item => item.id === story.id);
           if (!latest) throw new Error("روایت در فهرست مالک پیدا نشد.");
-          if (latest.imageId !== story.imageId) updateStory(latest, "درخواست تصویر احتمالاً ثبت شده است؛ وضعیت واقعی سرور دریافت شد. برای تکرار بارگذاری اقدام نکنید.");
+          if (latest.imageId !== story.imageId) updateStory(latest, "وضعیت تازه تصویر از سرور دریافت شد؛ درخواست به‌صورت خودکار تکرار نشد.");
           else { updateStory(latest, ""); setError(reason instanceof Error ? reason.message : "بارگذاری تصویر انجام نشد."); }
         } catch {
           setWorkspace(null); setSelected(null); setDraft(empty);
@@ -133,7 +133,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
         try {
           const latest = (await readOwnStories(token, artistId, signal)).find(item => item.id === story.id);
           if (!latest) throw new Error("روایت در فهرست مالک پیدا نشد.");
-          updateStory(latest, latest.imageId === null ? "جداکردن تصویر در سرور ثبت شده است؛ وضعیت تازه دریافت شد." : "");
+          updateStory(latest, latest.imageId === null ? "تصویر در نسخه فعلی سرور جداست؛ وضعیت تازه دریافت شد." : "");
           if (latest.imageId !== null) setError(reason instanceof Error ? reason.message : "جداکردن تصویر انجام نشد.");
         } catch {
           setWorkspace(null); setSelected(null); setDraft(empty);
