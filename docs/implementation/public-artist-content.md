@@ -15,3 +15,7 @@ Artist-role sessions can read/update their own `GET/PUT /api/v1/artist/public-pr
 Home artist/story discovery, customer artist store, artist story list and story viewer read these APIs. Invalid IDs, hidden resources, empty collections, failures and pagination have explicit states; preview/sample content is never used as API fallback. Text is rendered as React text, preserving paragraphs without executing HTML.
 
 This delivery supports text narratives. Portrait/story media uploads, following, related-product linking and the artist authoring screens remain subsequent work. Public pages therefore do not invent portrait media, verified badges, follower counts or experience claims. Payment remains deferred.
+
+## Native authoring identifier issuance
+
+Authenticated Artist-only GET /api/v1/artist/stories/new-id returns {id} with a server-generated UUIDv4, Cache-Control: no-store. It does not create a story, reserve capacity, change profile or grant permission. The existing PUT /stories/:id with version zero remains the authoritative creation command with ownership and 100-story quota enforcement. Native clients can persist the issued ID before dispatch and reconcile through GET /stories; repeating the same ID/version cannot create a second story. No new business rule or change to publication eligibility.
