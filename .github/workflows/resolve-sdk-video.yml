@@ -27,7 +27,7 @@ jobs:
           echo "SDK_VIDEO_RANGE=$VERSION"
           pnpm --filter @negarin/mobile add "expo-video@$VERSION" --lockfile-only
           pnpm install --frozen-lockfile
-          pnpm --filter @negarin/mobile exec expo install --check
+          pnpm --filter @negarin/mobile exec expo install expo-video --check
           echo VIDEO_LOCK_DIFF_BEGIN
           git diff -- apps/mobile/package.json pnpm-lock.yaml
           echo VIDEO_LOCK_DIFF_END
