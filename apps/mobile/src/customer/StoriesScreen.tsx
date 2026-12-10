@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from "react-native";
 import { Action, commerce as s, persian } from "./CommerceUI";
 import { ProductImage } from "./ProductImage";
+import { StoryVideo } from "./StoryVideo";
 import { toman, type ProductPage } from "./catalog";
 import { readStories, readStory, readArtist, readArtistProducts, readStoryImage, type PublicStory, type PublicArtist, type ContentPage } from "./public-content";
 
@@ -67,7 +68,7 @@ function StoryDetail({ id, onArtist, onProduct }: { id: string; onArtist: Props[
     <Action label="تازه‌سازی روایت" onPress={() => setRetry(v => v + 1)} />
     {story ? <>
       <Text style={s.title}>{story.title}</Text><StoryImage story={story} />
-      {story.videoId ? <Text style={s.muted}>این روایت ویدیو دارد؛ پخش ویدیوی بومی در این نسخه هنوز فعال نیست.</Text> : null}
+      {story.videoId ? <StoryVideo key={story.id + ":" + story.videoId} story={story} /> : null}
       <Text style={s.text}>{story.body}</Text>
       <View style={s.card}><Text style={s.title}>{story.profile.displayName}</Text><Text style={s.muted}>{story.profile.craft} · {story.profile.city}</Text><Action label="مشاهده هنرمند و آثار" onPress={() => onArtist(story.profile.artistId, story.id)} /></View>
       {story.product ? <View style={s.card}><Text style={s.title}>اثر مرتبط با روایت</Text><Text style={s.text}>{story.product.title}</Text><Text style={s.price}>{toman(story.product.priceToman)}</Text><Text style={s.muted}>{story.product.availability === "in_stock" ? "موجود" : "ناموجود"}</Text><Action label="مشاهده اثر" onPress={() => onProduct(story.product!.id)} /></View> : null}
