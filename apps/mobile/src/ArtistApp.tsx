@@ -11,8 +11,9 @@ import type { IdentityContext } from "./auth/identity";
 import { OrderDetailScreen } from "./screens/OrderDetailScreen";
 import { ProductEditorScreen } from "./screens/ProductEditorScreen";
 import { ArtistPublicProfileScreen } from "./screens/ArtistPublicProfileScreen";
+import { ArtistStoriesScreen } from "./screens/ArtistStoriesScreen";
 
-type Tab = "home" | "products" | "orders" | "public-profile";
+type Tab = "home" | "products" | "orders" | "public-profile" | "stories";
 type Props = { token: string; context: IdentityContext; onLogout: () => void };
 
 const colors = {
@@ -237,14 +238,16 @@ export function ArtistApp({ token, context, onLogout }: Props) {
           : tab === "home" ? <HomeScreen token={token} onNavigate={setTab} onSelectOrder={setSelectedOrderId} />
             : tab === "products" ? <ProductsScreen token={token} onSelectProduct={setSelectedProductId} />
               : tab === "public-profile" ? <ArtistPublicProfileScreen key={context.userId} token={token} artistId={context.userId} />
-                : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
+                 : tab === "stories" ? <ArtistStoriesScreen key={context.userId} token={token} artistId={context.userId} />
+                  : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
     </View>
     <View style={styles.tabBar}>
       {([
         { id: "home" as const, label: "خانه", symbol: "⌂" },
         { id: "products" as const, label: "محصولات", symbol: "▦" },
         { id: "orders" as const, label: "سفارش‌ها", symbol: "▣" },
-        { id: "public-profile" as const, label: "فروشگاه", symbol: "◇" }
+        { id: "public-profile" as const, label: "فروشگاه", symbol: "◇" },
+        { id: "stories" as const, label: "روایت‌ها", symbol: "≡" }
       ]).map((item) => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }}
         onPress={() => { setSelectedOrderId(null); setSelectedProductId(null); setTab(item.id); }} style={styles.tab}>
         <Text style={[styles.tabSymbol, tab === item.id && styles.tabSelected]}>{item.symbol}</Text>
