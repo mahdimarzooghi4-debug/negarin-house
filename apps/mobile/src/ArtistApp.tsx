@@ -10,8 +10,9 @@ import {
 import type { IdentityContext } from "./auth/identity";
 import { OrderDetailScreen } from "./screens/OrderDetailScreen";
 import { ProductEditorScreen } from "./screens/ProductEditorScreen";
+import { ArtistPublicProfileScreen } from "./screens/ArtistPublicProfileScreen";
 
-type Tab = "home" | "products" | "orders";
+type Tab = "home" | "products" | "orders" | "public-profile";
 type Props = { token: string; context: IdentityContext; onLogout: () => void };
 
 const colors = {
@@ -235,13 +236,15 @@ export function ArtistApp({ token, context, onLogout }: Props) {
           : selectedProductId ? <ProductEditorScreen key={selectedProductId} token={token} productId={selectedProductId === "new" ? null : selectedProductId} onBack={() => setSelectedProductId(null)} />
           : tab === "home" ? <HomeScreen token={token} onNavigate={setTab} onSelectOrder={setSelectedOrderId} />
             : tab === "products" ? <ProductsScreen token={token} onSelectProduct={setSelectedProductId} />
-              : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
+              : tab === "public-profile" ? <ArtistPublicProfileScreen key={context.userId} token={token} artistId={context.userId} />
+                : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
     </View>
     <View style={styles.tabBar}>
       {([
         { id: "home" as const, label: "خانه", symbol: "⌂" },
         { id: "products" as const, label: "محصولات", symbol: "▦" },
-        { id: "orders" as const, label: "سفارش‌ها", symbol: "▣" }
+        { id: "orders" as const, label: "سفارش‌ها", symbol: "▣" },
+        { id: "public-profile" as const, label: "فروشگاه", symbol: "◇" }
       ]).map((item) => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }}
         onPress={() => { setSelectedOrderId(null); setSelectedProductId(null); setTab(item.id); }} style={styles.tab}>
         <Text style={[styles.tabSymbol, tab === item.id && styles.tabSelected]}>{item.symbol}</Text>
