@@ -2,6 +2,7 @@ import { CartScreen, type PendingProduct } from "./CartScreen";
 import { CheckoutScreen } from "./CheckoutScreen";
 import { AddressesScreen } from "./AddressesScreen";
 import { OrdersScreen } from "./OrdersScreen";
+import { FavoritesScreen } from "./FavoritesScreen";
 import { CustomerAccount } from "./CustomerAccount";
 import { useEffect, useState } from "react";
 import { useFonts } from "expo-font";
@@ -25,17 +26,20 @@ function Icon({ code, active = false }: { code: number; active?: boolean }) { re
 
 export function CustomerApp() {
   const [loaded, fontError] = useFonts(fonts);
-  const [tab, setTab] = useState<"catalog" | "account" | "cart" | "orders" | "addresses" | "checkout" | "checkout-addresses" | "reservation-recovery">("catalog");
+  const [tab, setTab] = useState<"catalog" | "account" | "cart" | "orders" | "addresses" | "checkout" | "checkout-addresses" | "reservation-recovery" | "favorites" | "favorite-product">("catalog");
   const [pending, setPending] = useState<PendingProduct | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [favoriteTarget, setFavoriteTarget] = useState<string | null>(null);
+  function backFromFavoriteProduct() { setSelected(favoriteTarget); setFavoriteTarget(null); setTab("catalog"); }
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (tab !== "catalog") { setTab(tab === "checkout-addresses" ? "checkout" : tab === "checkout" || tab === "reservation-recovery" ? "cart" : tab === "orders" || tab === "addresses" ? "account" : "catalog"); return true; }
+      if (tab === "favorite-product") { setSelected(favoriteTarget); setFavoriteTarget(null); setTab("catalog"); return true; }
+      if (tab !== "catalog") { setTab(tab === "checkout-addresses" ? "checkout" : tab === "checkout" || tab === "reservation-recovery" ? "cart" : tab === "orders" || tab === "addresses" || tab === "favorites" ? "account" : "catalog"); return true; }
       if (!selected) return false;
       setSelected(null); return true;
     });
     return () => handler.remove();
-  }, [selected, tab]);
+  }, [selected, tab, favoriteTarget]);
   if (!loaded) return <SafeAreaView style={styles.safe}><View style={styles.center}>{fontError ? <Text>بارگذاری قلم انجام نشد؛ برنامه را دوباره باز کنید.</Text> : <ActivityIndicator color={color.teal} />}</View></SafeAreaView>;
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="dark-content" />
@@ -44,10 +48,10 @@ export function CustomerApp() {
       {selected ? <Pressable accessibilityRole="button" accessibilityLabel="بازگشت به آثار" onPress={() => setSelected(null)} style={styles.back}><Icon code={0xe5c8} /></Pressable> : null}
     </View> : null}
     {!getApiBaseUrl() ? <View style={styles.center}><Text style={styles.title}>اتصال به نگارین</Text><Text style={styles.muted}>سرویس نگارین برای این نسخه تنظیم نشده است.</Text></View>
-      : tab === "account" ? <CustomerAccount onOrders={() => setTab("orders")} onAddresses={() => setTab("addresses")} /> : tab === "cart" ? <CartScreen pending={pending} onAdded={() => setPending(null)} onCheckout={() => setTab("checkout")} onRecovery={() => setTab("reservation-recovery")} /> : tab === "checkout" ? <CheckoutScreen key="checkout" onBack={() => setTab("cart")} onAddresses={() => setTab("checkout-addresses")} onOrders={() => setTab("orders")} /> : tab === "reservation-recovery" ? <CheckoutScreen key="recovery" recoveryOnly onBack={() => setTab("cart")} onAddresses={() => setTab("checkout-addresses")} onOrders={() => setTab("orders")} /> : tab === "checkout-addresses" ? <AddressesScreen onBack={() => setTab("checkout")} /> : tab === "addresses" ? <AddressesScreen onBack={() => setTab("account")} /> : tab === "orders" ? <OrdersScreen onBack={() => setTab("account")} /> : selected ? <Detail key={selected} id={selected} onAdd={product => { setPending(product); setSelected(null); setTab("cart"); }} /> : <Catalog onSelect={setSelected} />}
+      : tab === "account" ? <CustomerAccount onOrders={() => setTab("orders")} onAddresses={() => setTab("addresses")} onFavorites={() => setTab("favorites")} /> : tab === "favorites" ? <FavoritesScreen key="favorites" onBack={() => setTab("account")} onSelect={id => { setSelected(id); setTab("catalog"); }} /> : tab === "favorite-product" ? <FavoritesScreen key={favoriteTarget ?? "favorite-product"} targetId={favoriteTarget ?? undefined} onBack={backFromFavoriteProduct} onSelect={id => { setFavoriteTarget(null); setSelected(id); setTab("catalog"); }} /> : tab === "cart" ? <CartScreen pending={pending} onAdded={() => setPending(null)} onCheckout={() => setTab("checkout")} onRecovery={() => setTab("reservation-recovery")} /> : tab === "checkout" ? <CheckoutScreen key="checkout" onBack={() => setTab("cart")} onAddresses={() => setTab("checkout-addresses")} onOrders={() => setTab("orders")} /> : tab === "reservation-recovery" ? <CheckoutScreen key="recovery" recoveryOnly onBack={() => setTab("cart")} onAddresses={() => setTab("checkout-addresses")} onOrders={() => setTab("orders")} /> : tab === "checkout-addresses" ? <AddressesScreen onBack={() => setTab("checkout")} /> : tab === "addresses" ? <AddressesScreen onBack={() => setTab("account")} /> : tab === "orders" ? <OrdersScreen onBack={() => setTab("account")} /> : selected ? <Detail key={selected} id={selected} onFavorite={id => { setFavoriteTarget(id); setSelected(null); setTab("favorite-product"); }} onAdd={product => { setPending(product); setSelected(null); setTab("cart"); }} /> : <Catalog onSelect={setSelected} />}
     {!selected ? <View accessibilityRole="tablist" style={styles.navigation}>
-      {[ ["خانه", 0xe88a], ["جستجو", 0xe8b6], ["روایت‌ها", 0xea14], ["سبد", 0xe8cc], ["حساب", 0xe7fd] ].map(([label, code]) => <Pressable key={label} accessibilityRole="tab" disabled={label !== "جستجو" && label !== "حساب" && label !== "سبد"} accessibilityState={{ disabled: label !== "جستجو" && label !== "حساب" && label !== "سبد", selected: label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" || tab === "reservation-recovery" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو") }} onPress={() => { setSelected(null); setTab(label === "حساب" ? "account" : label === "سبد" ? "cart" : "catalog"); }} style={styles.navItem}>
-        <Icon code={code as number} active={label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" || tab === "reservation-recovery" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو")} /><Text style={[styles.navText, label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" || tab === "reservation-recovery" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو") && styles.activeText]}>{label}</Text>
+      {[ ["خانه", 0xe88a], ["جستجو", 0xe8b6], ["روایت‌ها", 0xea14], ["سبد", 0xe8cc], ["حساب", 0xe7fd] ].map(([label, code]) => <Pressable key={label} accessibilityRole="tab" disabled={label !== "جستجو" && label !== "حساب" && label !== "سبد"} accessibilityState={{ disabled: label !== "جستجو" && label !== "حساب" && label !== "سبد", selected: label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" || tab === "reservation-recovery" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" || tab === "favorites" || tab === "favorite-product" ? "حساب" : "جستجو") }} onPress={() => { setSelected(null); setFavoriteTarget(null); setTab(label === "حساب" ? "account" : label === "سبد" ? "cart" : "catalog"); }} style={styles.navItem}>
+        <Icon code={code as number} active={label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" || tab === "reservation-recovery" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" || tab === "favorites" || tab === "favorite-product" ? "حساب" : "جستجو")} /><Text style={[styles.navText, label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" || tab === "reservation-recovery" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" || tab === "favorites" || tab === "favorite-product" ? "حساب" : "جستجو") && styles.activeText]}>{label}</Text>
       </Pressable>)}
     </View> : null}
   </SafeAreaView>;
@@ -92,7 +96,7 @@ function Catalog({ onSelect }: { onSelect: (id: string) => void }) {
   </ScrollView>;
 }
 
-function Detail({ id, onAdd }: { id: string; onAdd: (product: PendingProduct) => void }) {
+function Detail({ id, onAdd, onFavorite }: { id: string; onAdd: (product: PendingProduct) => void; onFavorite: (id: string) => void }) {
   const [product, setProduct] = useState<Product | null>(null); const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController(); setProduct(null); setError("");
@@ -104,6 +108,7 @@ function Detail({ id, onAdd }: { id: string; onAdd: (product: PendingProduct) =>
   if (!product) return <View style={styles.center}><ActivityIndicator color={color.teal} /></View>;
   return <View style={styles.flex}><ScrollView contentContainerStyle={styles.content}>
     <ProductImage product={product} hero /><Text style={styles.detailTitle}>{product.title}</Text><Text style={styles.muted}>{product.category}</Text><Text style={styles.detailPrice}>{toman(product.priceToman)}</Text>
+    <Pressable accessibilityRole="button" onPress={() => onFavorite(product.id)} style={styles.filterButton}><Text style={styles.bold}>مدیریت ذخیره این اثر</Text></Pressable>
     {product.description ? <View style={styles.panel}><Text style={styles.title}>داستان این اثر</Text><Text style={styles.text}>{product.description}</Text></View> : null}
     {([ ["ابعاد", product.dimensions], ["جنس", product.materials], ["وزن", product.weight], ["رنگ", product.color], ["تکنیک", product.technique], ["روش نگهداری", product.careInstructions] ] as const).filter(([, value]) => value).map(([label, value]) => <View key={label} style={styles.panel}><Text style={styles.bold}>{label}</Text><Text style={styles.text}>{value}</Text></View>)}
     <View style={styles.shipping}><Text style={styles.text}>جزئیات ارسال و هزینه نهایی در مرحله خرید نمایش داده می‌شود.</Text><Text style={styles.muted}>ارسال خرده‌فروشی بر عهده خریدار است.</Text></View>
