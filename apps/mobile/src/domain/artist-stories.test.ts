@@ -98,10 +98,24 @@ describe("native artist story authoring", () => {
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
     expect(writes()).toHaveLength(2);
   });
-  it("does not dispatch on abort and serializes local account mutations", async () => {
+  it("does not dispatch on abort", async () => {
     const controller = new AbortController();
     identity(); vi.mocked(apiJson).mockImplementationOnce(async () => { controller.abort(); return [initial]; });
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true }, controller.signal)).rejects.toThrow();
     expect(writes()).toHaveLength(0);
+  });
+  it("serializes concurrent account mutations before dispatch", async () => {
+    let release!: (value: unknown) => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    identity(); vi.mocked(apiJson).mockImplementationOnce(() => { entered(); return new Promise(resolve => { release = resolve; }); });
+    const first = changeOwnStory("token", initial, { kind: "publication", published: true });
+    await waiting;
+    identity();
+    await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
+    vi.mocked(apiJson).mockResolvedValueOnce(live).mockResolvedValueOnce([live]);
+    release([initial]);
+    expect(await first).toEqual(live);
+    expect(writes()).toHaveLength(1);
   });
 });
