@@ -77,9 +77,17 @@ async function reconcile(token: string, key: string, command: ReservationCommand
   await SecureStore.deleteItemAsync(key);
   return { status: "found", order: fresh };
 }
-async function recover(token: string, key: string, command: ReservationCommand): Promise<RecoveryResult> {
+async function recover(token: string, key: string, command: ReservationCommand, acknowledgement?: CustomerOrder): Promise<RecoveryResult> {
   const result = record(await apiJson(root + "/checkout-recovery", token, { method: "POST", body: JSON.stringify(command) }));
-  if (result?.status === "found") return reconcile(token, key, command, result.order);
+  if (result?.status === "found") {
+    const order = parseCustomerOrder(result.order);
+    if (!order || (acknowledgement && (order.version < acknowledgement.version ||
+        JSON.stringify(immutableOrder(order)) !== JSON.stringify(immutableOrder(acknowledgement))))) {
+      throw new Error("شناسه یا اطلاعات سفارش با درخواست ثبت‌شده تطابق ندارد؛ درخواست محفوظ است.");
+    }
+    return reconcile(token, key, command, order);
+  }
+  if (acknowledgement) throw new Error("ارتباط سفارش با درخواست ثبت‌شده تأیید نشد؛ درخواست محفوظ است.");
   if (result?.status === "obsolete") { await SecureStore.deleteItemAsync(key); return { status: "obsolete" }; }
   if (result?.status === "unresolved") return { status: "unresolved" };
   throw new Error("پاسخ بازیابی معتبر نیست؛ درخواست محفوظ است.");
@@ -95,6 +103,12 @@ export async function dispatchReservation(token: string, expectedKey: string): P
     const command = await exactPending(key, expectedKey);
     const result = await recover(token, key, command);
     if (result.status !== "unresolved") return result;
-    return reconcile(token, key, command, await apiJson(root, token, { method: "POST", body: JSON.stringify(command) }));
+    const acknowledgement = parseCustomerOrder(await apiJson(root, token, { method: "POST", body: JSON.stringify(command) }));
+    if (!acknowledgement || acknowledgement.subtotalToman !== command.expectedSubtotalToman) {
+      throw new Error("پاسخ سفارش معتبر نیست؛ درخواست محفوظ است.");
+    }
+    // A detail GET by itself proves ownership, not that this specific key created the order.
+    // Bind the acknowledgement to the exact persisted command before reading detail/clearing.
+    return recover(token, key, command, acknowledgement);
   });
 }
