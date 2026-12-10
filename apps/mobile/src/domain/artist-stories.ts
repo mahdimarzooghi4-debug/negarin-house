@@ -70,7 +70,12 @@ export async function readStoryWorkspace(token: string, artistId: string, signal
     return { profile, stories, pendingId: found ? null : id, recoveredId: found ? id : null };
   });
 }
-function sameStory(a: OwnStory, b: OwnStory): boolean { return JSON.stringify(a) === JSON.stringify(b); }
+function sameStory(a: OwnStory, b: OwnStory): boolean {
+  // Object insertion order is not part of the server snapshot contract.
+  return a.id === b.id && a.artistId === b.artistId && a.version === b.version &&
+    a.title === b.title && a.body === b.body && a.published === b.published &&
+    a.publishedAt === b.publishedAt && a.createdAt === b.createdAt && sameMedia(a, b);
+}
 function sameMedia(a: OwnStory, b: OwnStory): boolean {
   return a.imageId === b.imageId && a.videoId === b.videoId && a.relatedProductId === b.relatedProductId;
 }
