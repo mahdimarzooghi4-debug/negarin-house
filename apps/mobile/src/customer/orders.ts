@@ -12,6 +12,33 @@ function isoDate(value:unknown):value is string {
   const date=new Date(value);
   return Number.isFinite(date.getTime())&&date.toISOString()===value;
 }
+export type CustomerShipment=NonNullable<OrderPreparation["shipment"]>;
+export function parseCustomerShipment(value:unknown):CustomerShipment|null {
+  const raw=record(value);
+  if(!raw||!isUuid(raw.id)||raw.status!=="reported_dispatched"||raw.source!=="artist_report"||raw.carrierVerified!==false||typeof raw.carrierName!=="string"||!raw.carrierName.trim()||typeof raw.trackingCode!=="string"||!/^[A-Za-z0-9-]{1,100}$/.test(raw.trackingCode)||!isoDate(raw.reportedAt))return null;
+  let receivedAt:string|null=null;
+  if(raw.receipt!==null){
+    const receipt=record(raw.receipt);
+    if(!receipt||receipt.source!=="customer_confirmation"||!isoDate(receipt.receivedAt))return null;
+    receivedAt=receipt.receivedAt;
+  }
+  if(!Number.isInteger(raw.customerVersion)||(raw.customerVersion as number)<0||(raw.customerVersion as number)>2147483647)return null;
+  let issue:ShipmentIssue|null=null;
+  if(raw.issue!==null){
+    const detail=record(raw.issue);
+    if(!detail||typeof detail.kind!=="string"||!Object.hasOwn(shipmentIssueLabels,detail.kind)||typeof detail.description!=="string"||!detail.description.trim()||!["open","in_review","closed"].includes(String(detail.status))||![null,"customer_follow_up_complete","referred_for_refund_review"].includes(detail.resolution as string|null)||(detail.resolutionSummary!==null&&typeof detail.resolutionSummary!=="string"))return null;
+    if((detail.status==="closed")!==(detail.resolution!==null))return null;
+    let refundReview:RefundReview|null=null;
+    if(detail.refundReview!==null){
+      const review=record(detail.refundReview);
+      if(!review||detail.status!=="closed"||detail.resolution!=="referred_for_refund_review"||!["approved","rejected"].includes(String(review.decision))||!isoDate(review.reviewedAt)||review.executionStatus!=="not_executed")return null;
+      if(review.decision==="approved"?(typeof review.amountToman!=="string"||!/^[1-9]\d{0,22}$/.test(review.amountToman)):review.amountToman!==null)return null;
+      refundReview={decision:review.decision as RefundReview["decision"],amountToman:review.amountToman as string|null,reviewedAt:review.reviewedAt,executionStatus:"not_executed"};
+    }
+    issue={refundReview,kind:detail.kind as ShipmentIssue["kind"],description:detail.description,status:detail.status as ShipmentIssue["status"],resolution:detail.resolution as ShipmentIssue["resolution"],resolutionSummary:detail.resolutionSummary as string|null};
+  }
+  return {id:raw.id,carrierName:raw.carrierName,trackingCode:raw.trackingCode,reportedAt:raw.reportedAt,receivedAt,customerVersion:raw.customerVersion as number,issue};
+}
 function parsePreparation(value:unknown,items:OrderItem[],status:OrderReceipt["status"]):OrderPreparation[]|null {
   if(!Array.isArray(value)||value.length>items.length)return null;
   if(status!=="placed")return value.length===0?[]:null;
@@ -27,31 +54,9 @@ function parsePreparation(value:unknown,items:OrderItem[],status:OrderReceipt["s
     }
     let shipment:OrderPreparation["shipment"]=null;
     if(group.shipment!==null){
-      const raw=record(group.shipment);
-      if(!raw||group.status!=="ready_for_dispatch"||!isUuid(raw.id)||shipments.has(raw.id.toLowerCase())||raw.status!=="reported_dispatched"||raw.source!=="artist_report"||raw.carrierVerified!==false||typeof raw.carrierName!=="string"||!raw.carrierName.trim()||typeof raw.trackingCode!=="string"||!/^[A-Za-z0-9-]{1,100}$/.test(raw.trackingCode)||!isoDate(raw.reportedAt))return null;
-      let receivedAt:string|null=null;
-      if(raw.receipt!==null){
-        const receipt=record(raw.receipt);
-        if(!receipt||receipt.source!=="customer_confirmation"||!isoDate(receipt.receivedAt))return null;
-        receivedAt=receipt.receivedAt;
-      }
-      if(!Number.isInteger(raw.customerVersion)||(raw.customerVersion as number)<0||(raw.customerVersion as number)>2147483647)return null;
-      let issue:ShipmentIssue|null=null;
-      if(raw.issue!==null){
-        const detail=record(raw.issue);
-        if(!detail||typeof detail.kind!=="string"||!Object.hasOwn(shipmentIssueLabels,detail.kind)||typeof detail.description!=="string"||!detail.description.trim()||!["open","in_review","closed"].includes(String(detail.status))||![null,"customer_follow_up_complete","referred_for_refund_review"].includes(detail.resolution as string|null)||(detail.resolutionSummary!==null&&typeof detail.resolutionSummary!=="string"))return null;
-        if((detail.status==="closed")!==(detail.resolution!==null))return null;
-        let refundReview:RefundReview|null=null;
-        if(detail.refundReview!==null){
-          const review=record(detail.refundReview);
-          if(!review||detail.status!=="closed"||detail.resolution!=="referred_for_refund_review"||!["approved","rejected"].includes(String(review.decision))||!isoDate(review.reviewedAt)||review.executionStatus!=="not_executed")return null;
-          if(review.decision==="approved"?(typeof review.amountToman!=="string"||!/^[1-9]\d{0,22}$/.test(review.amountToman)):review.amountToman!==null)return null;
-          refundReview={decision:review.decision as RefundReview["decision"],amountToman:review.amountToman as string|null,reviewedAt:review.reviewedAt,executionStatus:"not_executed"};
-        }
-        issue={refundReview,kind:detail.kind as ShipmentIssue["kind"],description:detail.description,status:detail.status as ShipmentIssue["status"],resolution:detail.resolution as ShipmentIssue["resolution"],resolutionSummary:detail.resolutionSummary as string|null};
-      }
-      shipments.add(raw.id.toLowerCase());
-      shipment={id:raw.id,carrierName:raw.carrierName,trackingCode:raw.trackingCode,reportedAt:raw.reportedAt,receivedAt,customerVersion:raw.customerVersion as number,issue};
+      shipment=parseCustomerShipment(group.shipment);
+      if(!shipment||group.status!=="ready_for_dispatch"||shipments.has(shipment.id.toLowerCase()))return null;
+      shipments.add(shipment.id.toLowerCase());
     }
     result.push({items:group.items as string[],status:group.status as OrderPreparation["status"],version:group.version as number,shipment});
   }
