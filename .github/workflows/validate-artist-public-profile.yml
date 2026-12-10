@@ -1,0 +1,199 @@
+name: Validate artist public profile source
+on:
+  push:
+    branches: ['automation/validate-artist-public-profile']
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: negarin
+          POSTGRES_PASSWORD: negarin
+          POSTGRES_DB: negarin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U negarin -d negarin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      WEB_URL: http://localhost:3000
+      API_PORT: 4000
+      DATABASE_URL: postgresql://negarin:negarin@localhost:5432/negarin_test?schema=public
+      REDIS_URL: redis://localhost:6379
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: negarin-test
+      S3_ACCESS_KEY_ID: negarin
+      S3_SECRET_ACCESS_KEY: negarin-test-secret
+      OTEL_SDK_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7a569bc328b0821c85b9a65335635225fca8bd14
+          persist-credentials: false
+      - name: Verify exact application source
+        run: test "$(git rev-parse HEAD)" = 7a569bc328b0821c85b9a65335635225fca8bd14
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+          cache: pnpm
+      - name: Install video processing runtime
+        uses: AnimMouse/setup-ffmpeg@v1
+        with:
+          version: "8.1"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:validate
+      - run: pnpm db:migrate:reset:ci
+      - run: pnpm db:migrate:deploy
+      - run: pnpm security:audit
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+  artist_preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      NEGARIN_ANDROID_PREVIEW_BUILD: '1'
+      NEGARIN_ANDROID_APPLICATION_ID: ir.negarin.artist.preview
+      EXPO_PUBLIC_API_BASE_URL: ''
+      NODE_OPTIONS: --max-old-space-size=4096
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx3072m
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7a569bc328b0821c85b9a65335635225fca8bd14
+          persist-credentials: false
+      - name: Verify exact application source
+        run: test "$(git rev-parse HEAD)" = 7a569bc328b0821c85b9a65335635225fca8bd14
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @negarin/mobile typecheck
+      - run: pnpm --filter @negarin/mobile test
+      - name: Generate Android project only
+        run: pnpm --filter @negarin/mobile exec expo prebuild --platform android --clean --no-install
+      - name: Configure preview-only signing
+        run: node apps/mobile/scripts/prepare-android-preview.mjs
+      - name: Build standalone preview APK with embedded JavaScript
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Verify APK signature and package
+        run: |
+          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" > /tmp/negarin-artist-apk-info.txt
+          head -5 /tmp/negarin-artist-apk-info.txt
+          mkdir -p android-artifacts
+          cp "$APK" android-artifacts/negarin-artist-android-preview.apk
+          cp /tmp/negarin-artist-apk-info.txt android-artifacts/package-info.txt
+          sha256sum android-artifacts/negarin-artist-android-preview.apk > android-artifacts/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: negarin-artist-android-preview
+          path: android-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+  customer_preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      EXPO_PUBLIC_APP_ROLE: customer
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      NEGARIN_ANDROID_PREVIEW_BUILD: '1'
+      NEGARIN_ANDROID_APPLICATION_ID: ir.negarin.customer.preview
+      EXPO_PUBLIC_API_BASE_URL: ''
+      NODE_OPTIONS: --max-old-space-size=4096
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx3072m
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7a569bc328b0821c85b9a65335635225fca8bd14
+          persist-credentials: false
+      - name: Verify exact application source
+        run: test "$(git rev-parse HEAD)" = 7a569bc328b0821c85b9a65335635225fca8bd14
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @negarin/mobile typecheck
+      - run: pnpm --filter @negarin/mobile test
+      - name: Generate Android project only
+        run: pnpm --filter @negarin/mobile exec expo prebuild --platform android --clean --no-install
+      - name: Configure preview-only signing
+        run: node apps/mobile/scripts/prepare-android-preview.mjs
+      - name: Build standalone preview APK with embedded JavaScript
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Verify APK signature and package
+        run: |
+          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" > /tmp/negarin-customer-apk-info.txt
+          head -5 /tmp/negarin-customer-apk-info.txt
+          mkdir -p android-artifacts
+          cp "$APK" android-artifacts/negarin-customer-android-preview.apk
+          cp /tmp/negarin-customer-apk-info.txt android-artifacts/package-info.txt
+          sha256sum android-artifacts/negarin-customer-android-preview.apk > android-artifacts/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: negarin-customer-android-preview
+          path: android-artifacts/
+          if-no-files-found: error
+          retention-days: 14
