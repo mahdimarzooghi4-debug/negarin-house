@@ -127,3 +127,44 @@ export async function createOwnStory(token: string, artistId: string, draft: Sto
     return fresh;
   });
 }
+
+export const maxStoryImageBytes = 5 * 1024 * 1024;
+export type StoryImageUploadAsset = { type?: string | null; base64?: string | null };
+export function storyImageUploadCommand(story: OwnStory, asset: StoryImageUploadAsset): { version: number; base64: string } | null {
+  const base64 = asset.base64;
+  if (!parseOwnStory(story, story.artistId) || story.version >= 2147483647 || asset.type !== "image" ||
+      typeof base64 !== "string" || base64.length === 0 || base64.length % 4 !== 0 ||
+      base64.length > Math.ceil(maxStoryImageBytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const decodedLength = base64.length / 4 * 3 - padding;
+  if (decodedLength < 1 || decodedLength > maxStoryImageBytes) return null;
+  return { version: story.version, base64 };
+}
+export type StoryImageIntent = { kind: "upload"; base64: string } | { kind: "remove" };
+export async function changeOwnStoryImage(token: string, previous: OwnStory, intent: StoryImageIntent, signal?: AbortSignal): Promise<OwnStory> {
+  const artistId = previous.artistId;
+  if (!parseOwnStory(previous, artistId) || previous.version >= 2147483647 || signal?.aborted ||
+      (intent.kind === "remove" && !previous.imageId) ||
+      (intent.kind === "upload" && !storyImageUploadCommand(previous, { type: "image", base64: intent.base64 }))) {
+    throw new Error("تصویر روایت معتبر نیست.");
+  }
+  return locked(token, artistId, signal, async () => {
+    const current = (await readOwnStories(token, artistId, signal)).find(item => item.id === previous.id);
+    if (!current || !sameStory(current, previous) || signal?.aborted) throw new Error("روایت تغییر کرده است؛ ابتدا تازه‌سازی کنید.");
+    const path = root + "/" + current.id + "/image";
+    const ack = parseOwnStory(await apiJson(path, token, {
+      method: intent.kind === "upload" ? "POST" : "DELETE",
+      body: JSON.stringify(intent.kind === "upload" ? { version: current.version, base64: intent.base64 } : { version: current.version })
+    }), artistId);
+    if (!ack || ack.id !== current.id || ack.version !== current.version + 1 ||
+        ack.createdAt !== current.createdAt || ack.title !== current.title || ack.body !== current.body ||
+        ack.published || ack.publishedAt !== null || ack.videoId !== current.videoId ||
+        ack.relatedProductId !== current.relatedProductId ||
+        (intent.kind === "upload" ? !ack.imageId || ack.imageId === current.imageId : ack.imageId !== null)) {
+      throw new Error("نتیجه تغییر تصویر روایت تأیید نشد.");
+    }
+    const fresh = (await readOwnStories(token, artistId, signal)).find(item => item.id === current.id);
+    if (!fresh || !sameStory(ack, fresh)) throw new Error("نتیجه تغییر تصویر روایت تأیید نشد.");
+    return fresh;
+  });
+}
