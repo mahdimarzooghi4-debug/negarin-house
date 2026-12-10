@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError } from "../api/client";
 import { CustomerAccess } from "./CustomerAccount";
 import { readOrder, readOrders, orderStatusLabels, paymentStatusLabels, preparationStatusLabels, shipmentIssueLabels, type CustomerOrder, type OrderPage } from "./orders";
 import { Action, commerce as s, persian } from "./CommerceUI";
 import { toman } from "./catalog";
+import { canCancelReservation, cancelReservation } from "./cancellation";
 export function OrdersScreen({ onBack }: { onBack: () => void }) {
   return <CustomerAccess render={({ token, onUnauthorized }) => <Orders key={token} token={token} onUnauthorized={onUnauthorized} onBack={onBack} />} />;
 }
@@ -38,8 +39,10 @@ function Orders({ token, onUnauthorized, onBack }: { token: string; onUnauthoriz
 }
 function OrderDetail({ token, id, onUnauthorized }: { token: string; id: string; onUnauthorized: () => void }) {
   const [order, setOrder] = useState<CustomerOrder | null>(null); const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
+  const [confirming, setConfirming] = useState(false); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState("");
+  const lifecycle = useRef<AbortController | null>(null); const lock = useRef(false);
   useEffect(() => {
-    const controller = new AbortController(); setOrder(null); setError("");
+    const controller = new AbortController(); lifecycle.current = controller; setOrder(null); setError(""); setNotice(""); setConfirming(false); setBusy(false); lock.current = false;
     void readOrder(token, id, controller.signal).then(result => { if (!controller.signal.aborted) setOrder(result); }).catch(reason => {
       if (controller.signal.aborted) return;
       if (reason instanceof ApiError && reason.status === 401) onUnauthorized();
@@ -47,11 +50,28 @@ function OrderDetail({ token, id, onUnauthorized }: { token: string; id: string;
     });
     return () => controller.abort();
   }, [token, id, retry, onUnauthorized]);
+  async function cancel() {
+    const signal = lifecycle.current?.signal;
+    if (!order || !confirming || !canCancelReservation(order) || !signal || signal.aborted || lock.current) return;
+    lock.current = true; setBusy(true); setConfirming(false); setError(""); setNotice("");
+    try {
+      const result = await cancelReservation(token, order, signal);
+      if (!signal.aborted) { setOrder(result.order); setNotice(result.order.status === "expired" ? "سرور انقضای رزرو را تأیید کرد." : result.kind === "already-released" ? "این رزرو قبلاً لغو شده است." : "لغو رزرو توسط سرور تأیید شد."); }
+    } catch (reason) {
+      if (signal.aborted) return;
+      setOrder(null);
+      if (reason instanceof ApiError && reason.status === 401) onUnauthorized();
+      else setError("نتیجه لغو تأیید نشد. ابتدا وضعیت سفارش را دوباره از سرور دریافت کنید.");
+    } finally { if (!signal.aborted) { lock.current = false; setBusy(false); } }
+  }
   return <ScrollView contentContainerStyle={s.content}>
     {!order && !error ? <ActivityIndicator color="#07858f" /> : null}
     {error ? <><Text accessibilityRole="alert" style={s.error}>{error}</Text><Action label="تلاش دوباره" onPress={() => setRetry(v => v + 1)} /></> : null}
+    {notice ? <Text accessibilityRole="alert" style={s.text}>{notice}</Text> : null}
     {order ? <>
-      <View style={s.card}><Text style={s.title}>{orderStatusLabels[order.status]}</Text><Text style={s.text}>{paymentStatusLabels[order.paymentStatus]}</Text><Text style={s.muted}>شناسه سفارش</Text><Text selectable style={s.code}>{order.id}</Text></View>
+      <View style={s.card}><Text style={s.title}>{orderStatusLabels[order.status]}</Text><Text style={s.text}>{paymentStatusLabels[order.paymentStatus]}</Text><Text style={s.muted}>شناسه سفارش</Text><Text selectable style={s.code}>{order.id}</Text>{order.status === "reserved" ? <><Text style={s.muted}>مهلت رزرو اعلام‌شده از سرور (UTC)</Text><Text style={s.code}>{order.reservedUntil}</Text></> : null}</View>
+      {canCancelReservation(order) ? <View style={s.card}><Text style={s.title}>لغو رزرو پرداخت‌نشده</Text><Text style={s.muted}>لغو رزرو باعث آزادسازی موجودی توسط سرور می‌شود. این عملیات بازپرداخت وجه نیست.</Text>{confirming ? <><Text style={s.text}>آیا از لغو همین رزرو اطمینان دارید؟</Text><Action label="تأیید لغو رزرو" disabled={busy} onPress={() => void cancel()} /><Action label="انصراف" disabled={busy} onPress={() => setConfirming(false)} /></> : <Action label={busy ? "در حال بررسی لغو…" : "درخواست لغو رزرو"} disabled={busy} onPress={() => setConfirming(true)} />}</View> : null}
+      <Action label="تازه‌سازی وضعیت سفارش" disabled={busy} onPress={() => { if (!lock.current) setRetry(v => v + 1); }} />
       {order.preparation.map((group, index) => <View key={index} style={s.card}><Text style={s.title}>{preparationStatusLabels[group.status]}</Text>{group.items.map(id => <Text key={id} style={s.text}>{order.items.find(item => item.productId === id)?.title}</Text>)}
         {group.shipment ? <View style={s.note}><Text style={s.text}>گزارش ارسال هنرمند</Text><Text style={s.text}>{group.shipment.carrierName}</Text><Text selectable style={s.code}>{group.shipment.trackingCode}</Text><Text style={s.muted}>تأیید شرکت حمل ثبت نشده است.</Text>{group.shipment.receivedAt ? <Text style={s.text}>دریافت توسط مشتری تأیید شده است.</Text> : <Text style={s.muted}>دریافت توسط مشتری هنوز تأیید نشده است.</Text>}
           {group.shipment.issue ? <><Text style={s.text}>{shipmentIssueLabels[group.shipment.issue.kind]}</Text><Text style={s.text}>{group.shipment.issue.description}</Text><Text style={s.muted}>{group.shipment.issue.status === "closed" ? "بررسی بسته شده" : group.shipment.issue.status === "in_review" ? "در حال بررسی" : "مشکل ثبت شده"}</Text>{group.shipment.issue.resolutionSummary ? <Text style={s.text}>{group.shipment.issue.resolutionSummary}</Text> : null}{group.shipment.issue.refundReview ? <Text style={s.muted}>{group.shipment.issue.refundReview.decision === "approved" ? "بازپرداخت تأیید شده؛ اجرای وجه انجام نشده است." : "درخواست بازپرداخت رد شده است."}</Text> : null}</> : null}
