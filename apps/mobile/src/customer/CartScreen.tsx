@@ -4,13 +4,14 @@ import { ApiError } from "../api/client";
 import { CustomerAccess } from "./CustomerAccount";
 import { changeCart, readCart, type CustomerCart } from "./cart";
 import { ProductImage } from "./ProductImage";
+import { cartReady } from "./checkout";
 import { toman } from "./catalog";
 import { Action, commerce as s, persian } from "./CommerceUI";
 export type PendingProduct = { id: string; title: string };
-export function CartScreen({ pending, onAdded }: { pending: PendingProduct | null; onAdded: () => void }) {
-  return <CustomerAccess render={({ token, onUnauthorized }) => <Cart key={token} token={token} onUnauthorized={onUnauthorized} pending={pending} onAdded={onAdded} />} />;
+export function CartScreen({ pending, onAdded, onCheckout }: { pending: PendingProduct | null; onAdded: () => void; onCheckout: () => void }) {
+  return <CustomerAccess render={({ token, onUnauthorized }) => <Cart key={token} token={token} onUnauthorized={onUnauthorized} pending={pending} onAdded={onAdded} onCheckout={onCheckout} />} />;
 }
-function Cart({ token, onUnauthorized, pending, onAdded }: { token: string; onUnauthorized: () => void; pending: PendingProduct | null; onAdded: () => void }) {
+function Cart({ token, onUnauthorized, pending, onAdded, onCheckout }: { token: string; onUnauthorized: () => void; pending: PendingProduct | null; onAdded: () => void; onCheckout: () => void }) {
   const [cart, setCart] = useState<CustomerCart | null>(null); const [error, setError] = useState("");
   const [busy, setBusy] = useState(false); const [blocked, setBlocked] = useState(true); const [retry, setRetry] = useState(0);
   const lock = useRef(false);
@@ -50,6 +51,6 @@ function Cart({ token, onUnauthorized, pending, onAdded }: { token: string; onUn
       </View>
     </View>)}
     {cart?.items.length === 0 ? <Text style={s.muted}>سبد خرید شما خالی است.</Text> : null}
-    {cart ? <View style={s.card}><Text style={s.title}>خلاصه سفارش</Text><Text style={s.muted}>جمع کالاها</Text><Text style={s.price}>{cart.subtotalToman === null ? "برخی آثار در دسترس نیستند" : toman(cart.subtotalToman)}</Text><Text style={s.muted}>هزینه ارسال در مرحله ثبت سفارش مشخص می‌شود.</Text>{!cart.canCheckout && cart.items.length > 0 ? <Text style={s.error}>موجودی و وضعیت آثار سبد را بررسی کنید.</Text> : null}</View> : null}
-  </ScrollView><View style={s.footer}><Text style={s.muted}>ثبت سفارش در این نسخه هنوز فعال نیست.</Text><Action label="ادامه به اطلاعات ارسال" disabled onPress={() => {}} /></View></View>;
+    {cart ? <View style={s.card}><Text style={s.title}>خلاصه سفارش</Text><Text style={s.muted}>جمع کالاها</Text><Text style={s.price}>{cart.subtotalToman === null ? "برخی آثار در دسترس نیستند" : toman(cart.subtotalToman)}</Text><Text style={s.muted}>هزینه ارسال هنوز مشخص نیست.</Text>{!cart.canCheckout && cart.items.length > 0 ? <Text style={s.error}>موجودی و وضعیت آثار سبد را بررسی کنید.</Text> : null}</View> : null}
+  </ScrollView><View style={s.footer}><Text style={s.muted}>ثبت سفارش در این نسخه هنوز فعال نیست.</Text><Action label="ادامه به اطلاعات ارسال" disabled={disabled || !!pending || !cart || !cartReady(cart)} onPress={onCheckout} /></View></View>;
 }

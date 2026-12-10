@@ -1,4 +1,5 @@
 import { CartScreen, type PendingProduct } from "./CartScreen";
+import { CheckoutScreen } from "./CheckoutScreen";
 import { AddressesScreen } from "./AddressesScreen";
 import { OrdersScreen } from "./OrdersScreen";
 import { CustomerAccount } from "./CustomerAccount";
@@ -24,12 +25,12 @@ function Icon({ code, active = false }: { code: number; active?: boolean }) { re
 
 export function CustomerApp() {
   const [loaded, fontError] = useFonts(fonts);
-  const [tab, setTab] = useState<"catalog" | "account" | "cart" | "orders" | "addresses">("catalog");
+  const [tab, setTab] = useState<"catalog" | "account" | "cart" | "orders" | "addresses" | "checkout" | "checkout-addresses">("catalog");
   const [pending, setPending] = useState<PendingProduct | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     const handler = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (tab !== "catalog") { setTab(tab === "orders" || tab === "addresses" ? "account" : "catalog"); return true; }
+      if (tab !== "catalog") { setTab(tab === "checkout-addresses" ? "checkout" : tab === "checkout" ? "cart" : tab === "orders" || tab === "addresses" ? "account" : "catalog"); return true; }
       if (!selected) return false;
       setSelected(null); return true;
     });
@@ -43,10 +44,10 @@ export function CustomerApp() {
       {selected ? <Pressable accessibilityRole="button" accessibilityLabel="بازگشت به آثار" onPress={() => setSelected(null)} style={styles.back}><Icon code={0xe5c8} /></Pressable> : null}
     </View> : null}
     {!getApiBaseUrl() ? <View style={styles.center}><Text style={styles.title}>اتصال به نگارین</Text><Text style={styles.muted}>سرویس نگارین برای این نسخه تنظیم نشده است.</Text></View>
-      : tab === "account" ? <CustomerAccount onOrders={() => setTab("orders")} onAddresses={() => setTab("addresses")} /> : tab === "cart" ? <CartScreen pending={pending} onAdded={() => setPending(null)} /> : tab === "addresses" ? <AddressesScreen onBack={() => setTab("account")} /> : tab === "orders" ? <OrdersScreen onBack={() => setTab("account")} /> : selected ? <Detail key={selected} id={selected} onAdd={product => { setPending(product); setSelected(null); setTab("cart"); }} /> : <Catalog onSelect={setSelected} />}
+      : tab === "account" ? <CustomerAccount onOrders={() => setTab("orders")} onAddresses={() => setTab("addresses")} /> : tab === "cart" ? <CartScreen pending={pending} onAdded={() => setPending(null)} onCheckout={() => setTab("checkout")} /> : tab === "checkout" ? <CheckoutScreen onBack={() => setTab("cart")} onAddresses={() => setTab("checkout-addresses")} /> : tab === "checkout-addresses" ? <AddressesScreen onBack={() => setTab("checkout")} /> : tab === "addresses" ? <AddressesScreen onBack={() => setTab("account")} /> : tab === "orders" ? <OrdersScreen onBack={() => setTab("account")} /> : selected ? <Detail key={selected} id={selected} onAdd={product => { setPending(product); setSelected(null); setTab("cart"); }} /> : <Catalog onSelect={setSelected} />}
     {!selected ? <View accessibilityRole="tablist" style={styles.navigation}>
-      {[ ["خانه", 0xe88a], ["جستجو", 0xe8b6], ["روایت‌ها", 0xea14], ["سبد", 0xe8cc], ["حساب", 0xe7fd] ].map(([label, code]) => <Pressable key={label} accessibilityRole="tab" disabled={label !== "جستجو" && label !== "حساب" && label !== "سبد"} accessibilityState={{ disabled: label !== "جستجو" && label !== "حساب" && label !== "سبد", selected: label === (tab === "cart" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو") }} onPress={() => { setSelected(null); setTab(label === "حساب" ? "account" : label === "سبد" ? "cart" : "catalog"); }} style={styles.navItem}>
-        <Icon code={code as number} active={label === (tab === "cart" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو")} /><Text style={[styles.navText, label === (tab === "cart" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو") && styles.activeText]}>{label}</Text>
+      {[ ["خانه", 0xe88a], ["جستجو", 0xe8b6], ["روایت‌ها", 0xea14], ["سبد", 0xe8cc], ["حساب", 0xe7fd] ].map(([label, code]) => <Pressable key={label} accessibilityRole="tab" disabled={label !== "جستجو" && label !== "حساب" && label !== "سبد"} accessibilityState={{ disabled: label !== "جستجو" && label !== "حساب" && label !== "سبد", selected: label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو") }} onPress={() => { setSelected(null); setTab(label === "حساب" ? "account" : label === "سبد" ? "cart" : "catalog"); }} style={styles.navItem}>
+        <Icon code={code as number} active={label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو")} /><Text style={[styles.navText, label === (tab === "cart" || tab === "checkout" || tab === "checkout-addresses" ? "سبد" : tab === "account" || tab === "orders" || tab === "addresses" ? "حساب" : "جستجو") && styles.activeText]}>{label}</Text>
       </Pressable>)}
     </View> : null}
   </SafeAreaView>;
