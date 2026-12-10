@@ -24,16 +24,18 @@ let recovery: unknown;
 let submission: unknown;
 let detail: unknown;
 let networkFailure: boolean;
+let afterSubmissionRecovery: unknown;
+let recoveryFailure: boolean;
 beforeEach(() => {
-  storage.clear(); recovery = { status: "unresolved" }; submission = order; detail = order; networkFailure = false;
+  storage.clear(); recovery = { status: "unresolved" }; submission = order; detail = order; networkFailure = false; afterSubmissionRecovery = { status: "found", order }; recoveryFailure = false;
   vi.mocked(getApiBaseUrl).mockReturnValue("https://api.example.test");
   vi.mocked(refreshReview).mockReset().mockResolvedValue(review);
   vi.mocked(apiJson).mockReset().mockImplementation(async (path, token) => {
     if (path === "/api/v1/identity/context") return { userId: token === "b" ? userB : userA, activeRole: token === "artist" ? "artist" : "customer" };
     if (path.endsWith("/checkout-key")) return { idempotencyKey: key };
-    if (path.endsWith("/checkout-recovery")) return recovery;
+    if (path.endsWith("/checkout-recovery")) { if (recoveryFailure) throw new Error("recovery unavailable"); return recovery; }
     if (path === "/api/v1/customer/orders/" + orderId) return detail;
-    if (path === "/api/v1/customer/orders") { if (networkFailure) throw new Error("network lost"); return submission; }
+    if (path === "/api/v1/customer/orders") { if (networkFailure) throw new Error("network lost"); recovery = afterSubmissionRecovery; return submission; }
     throw new Error("unexpected request");
   });
 });
@@ -97,6 +99,32 @@ describe("durable native checkout journal", () => {
     recovery = { status: "found", order }; detail = { ...order, shippingAddress: { ...shippingAddress, city: "قم" } };
     await expect(recoverReservation("a", key)).rejects.toThrow();
     expect(await readPendingReservation("a")).toEqual(command);
+  });
+  it("does not clear for a different valid order with the same subtotal in the POST acknowledgement", async () => {
+    await prepareReservation("a", review);
+    submission = { ...order, id: "00000000-0000-4000-8000-000000000007" };
+    await expect(dispatchReservation("a", key)).rejects.toThrow();
+    expect(await readPendingReservation("a")).toEqual(command);
+    expect(writes()).toHaveLength(1);
+    expect(await recoverReservation("a", key)).toMatchObject({ status: "found", order: { id: orderId } });
+    expect(writes()).toHaveLength(1);
+  });
+  it("retains the journal after successful POST but unresolved, obsolete, malformed or unavailable key recovery", async () => {
+    await prepareReservation("a", review);
+    for (const response of [{ status: "unresolved" }, { status: "obsolete" }, { status: "unknown" }]) {
+      recovery = { status: "unresolved" }; afterSubmissionRecovery = response;
+      await expect(dispatchReservation("a", key)).rejects.toThrow();
+      expect(await readPendingReservation("a")).toEqual(command);
+    }
+    recovery = { status: "unresolved" };
+    vi.mocked(apiJson).mockImplementationOnce(async () => ({ userId: userA, activeRole: "customer" }))
+      .mockImplementationOnce(async () => ({ status: "unresolved" }))
+      .mockImplementationOnce(async () => { recoveryFailure = true; return order; });
+    await expect(dispatchReservation("a", key)).rejects.toThrow("recovery unavailable");
+    expect(await readPendingReservation("a")).toEqual(command);
+    recoveryFailure = false; recovery = { status: "found", order };
+    expect(await recoverReservation("a", key)).toMatchObject({ status: "found", order: { id: orderId } });
+    expect(await readPendingReservation("a")).toBeNull();
   });
   it("fails closed on corrupted journals and serializes concurrent preparations", async () => {
     const results = await Promise.allSettled([prepareReservation("a", review), prepareReservation("a", review)]);
