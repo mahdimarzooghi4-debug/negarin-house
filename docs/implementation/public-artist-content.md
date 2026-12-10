@@ -14,7 +14,7 @@ Artist-role sessions can read/update their own `GET/PUT /api/v1/artist/public-pr
 
 Home artist/story discovery, customer artist store, artist story list and story viewer read these APIs. Invalid IDs, hidden resources, empty collections, failures and pagination have explicit states; preview/sample content is never used as API fallback. Text is rendered as React text, preserving paragraphs without executing HTML.
 
-This delivery supports text narratives. Portrait/story media uploads, following, related-product linking and the artist authoring screens remain subsequent work. Public pages therefore do not invent portrait media, verified badges, follower counts or experience claims. Payment remains deferred.
+The initial public-content API delivery supports text narratives. Native artist text authoring and story-image management are connected in later implementation slices; story-video authoring, following and related-product linking remain subsequent work. Public pages therefore do not invent portrait media, verified badges, follower counts or experience claims. Payment remains deferred.
 
 ## Native authoring identifier issuance
 
