@@ -20,6 +20,14 @@ const writes = () => vi.mocked(apiJson).mock.calls.filter(([, , options]) => opt
 function identity(id = artistId, role = "artist") { vi.mocked(apiJson).mockResolvedValueOnce({ userId: id, activeRole: role }); }
 function creation() { identity(); vi.mocked(apiJson).mockResolvedValueOnce([]).mockResolvedValueOnce({ id: storyId }); }
 function workspace(items: OwnStory[] = []) { identity(); vi.mocked(apiJson).mockResolvedValueOnce(profile).mockResolvedValueOnce(items); }
+function scopedResponses(...responses: unknown[]) {
+  vi.mocked(apiJson).mockImplementation(async (path) => {
+    if (path === "/api/v1/identity/context") return { userId: artistId, activeRole: "artist" };
+    const next = responses.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  });
+}
 beforeEach(() => {
   storage.clear(); vi.resetAllMocks(); vi.mocked(getApiBaseUrl).mockReturnValue("https://api.example.test");
   vi.mocked(SecureStore.getItemAsync).mockImplementation(async key => storage.get(key) ?? null);
@@ -79,14 +87,16 @@ describe("native artist story authoring", () => {
   it("edits text as draft without changing existing media or product identities", async () => {
     const before = { ...live, imageId, relatedProductId: otherId };
     const after = { ...edited, imageId, relatedProductId: otherId };
-    identity(); vi.mocked(apiJson).mockResolvedValueOnce([before]).mockResolvedValueOnce(after).mockResolvedValueOnce([after]);
+    expect(parseOwnStories([before], artistId)?.[0]).toEqual(before);
+    scopedResponses([before], after, [after]);
     expect(await changeOwnStory("token", before, { kind: "save", text: after })).toEqual(after);
     expect(writes()).toEqual([[root + "/" + storyId, "token", { method: "PUT", body: JSON.stringify({ version: 2, title: edited.title, body: edited.body }) }]]);
   });
   it("accepts identical snapshots in different property orders", async () => {
     const reordered = Object.fromEntries(Object.entries(initial).reverse()) as OwnStory;
     expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(initial));
-    identity(); vi.mocked(apiJson).mockResolvedValueOnce([initial]).mockResolvedValueOnce(live).mockResolvedValueOnce([live]);
+    expect(parseOwnStories([initial], artistId)?.[0]).toEqual(initial);
+    scopedResponses([initial], live, [live]);
     expect(await changeOwnStory("token", reordered, { kind: "publication", published: true })).toEqual(live);
     expect(writes()).toHaveLength(1);
   });
@@ -114,12 +124,10 @@ describe("native artist story authoring", () => {
     expect(writes()).toEqual([[root + "/" + storyId + "/publication", "token", { method: "POST", body: JSON.stringify({ version: 1, published: true }) }]]);
   });
   it("rejects stale pre-read and contradictory media or readback; never auto-replays", async () => {
-    identity(); vi.mocked(apiJson).mockResolvedValueOnce([live]);
+    scopedResponses([live], [initial], { ...live, imageId }, [initial], live, [{ ...live, version: 3 }]);
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
     expect(writes()).toHaveLength(0);
-    identity(); vi.mocked(apiJson).mockResolvedValueOnce([initial]).mockResolvedValueOnce({ ...live, imageId });
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
-    identity(); vi.mocked(apiJson).mockResolvedValueOnce([initial]).mockResolvedValueOnce(live).mockResolvedValueOnce([{ ...live, version: 3 }]);
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
     expect(writes()).toHaveLength(2);
   });
@@ -132,13 +140,18 @@ describe("native artist story authoring", () => {
   it("serializes concurrent account mutations before dispatch", async () => {
     let release!: (value: unknown) => void;
     let entered!: () => void;
+    let reads = 0;
     const waiting = new Promise<void>(resolve => { entered = resolve; });
-    identity(); vi.mocked(apiJson).mockImplementationOnce(() => { entered(); return new Promise(resolve => { release = resolve; }); });
+    vi.mocked(apiJson).mockImplementation(async (path) => {
+      if (path === "/api/v1/identity/context") return { userId: artistId, activeRole: "artist" };
+      if (path === root && reads++ === 0) { entered(); return new Promise(resolve => { release = resolve; }); }
+      if (path === root + "/" + storyId + "/publication") return live;
+      if (path === root) return [live];
+      throw new Error("unexpected request " + path);
+    });
     const first = changeOwnStory("token", initial, { kind: "publication", published: true });
     await waiting;
-    identity();
     await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
-    vi.mocked(apiJson).mockResolvedValueOnce(live).mockResolvedValueOnce([live]);
     release([initial]);
     expect(await first).toEqual(live);
     expect(writes()).toHaveLength(1);
