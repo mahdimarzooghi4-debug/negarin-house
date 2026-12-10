@@ -1,0 +1,33 @@
+name: Resolve SDK 58 video dependency
+on:
+  push:
+    branches: ['automation/resolve-expo-video-sdk58']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve from installed Expo compatibility manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(cd apps/mobile && node -p "require('expo/bundledNativeModules.json')['expo-video']")
+          test -n "$VERSION"
+          test "$VERSION" != undefined
+          echo "SDK_VIDEO_RANGE=$VERSION"
+          pnpm --filter @negarin/mobile add "expo-video@$VERSION" --lockfile-only
+          pnpm install --frozen-lockfile
+          pnpm --filter @negarin/mobile exec expo install --check
+          echo VIDEO_LOCK_DIFF_BEGIN
+          git diff -- apps/mobile/package.json pnpm-lock.yaml
+          echo VIDEO_LOCK_DIFF_END
