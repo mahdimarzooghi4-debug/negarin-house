@@ -94,7 +94,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
   }
   async function uploadStoryImage() {
     const signal = life.current?.signal;
-    if (!story || !signal || signal.aborted || busy || lock.current || confirmation || removeImageConfirm) return;
+    if (!story || !signal || signal.aborted || busy || lock.current || confirmation || removeImageConfirm || dirty) return;
     lock.current = true; setBusy(true); setError(""); setNotice(""); setImageError("");
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, allowsMultipleSelection: false, base64: true, exif: false, quality: 0.9 });
@@ -119,7 +119,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
   }
   async function removeStoryImage() {
     const signal = life.current?.signal;
-    if (!story?.imageId || !signal || signal.aborted || busy || lock.current || confirmation) return;
+    if (!story?.imageId || !signal || signal.aborted || busy || lock.current || confirmation || dirty) return;
     lock.current = true; setBusy(true); setError(""); setNotice("");
     try {
       const fresh = await changeOwnStoryImage(token, story, { kind: "remove" }, signal);
@@ -165,12 +165,12 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
             {story.imageId ? <>
               {imageLease ? <Image accessibilityLabel="تصویر روایت" source={{ uri: imageLease.url }} resizeMode="contain" style={s.storyImage} /> : imageLoading ? <ActivityIndicator color="#07858f" /> : <Text style={s.text}>{imageError || "پیش‌نمایش تصویر دریافت نشده یا مهلت لینک آن پایان یافته است."}</Text>}
               {!imageLease ? <Button label="دریافت دوباره تصویر" disabled={busy || imageLoading} onPress={() => setImageRetry(value => value + 1)} /> : null}
-              <Button label="جایگزینی تصویر" disabled={busy || !!confirmation || removeImageConfirm || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
+              <Button label="جایگزینی تصویر" disabled={busy || !!confirmation || removeImageConfirm || dirty || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
               {removeImageConfirm ? <View style={s.card}><Text style={s.text}>تصویر از نسخه فعال روایت جدا می‌شود؛ فایل و سابقه رسانه حذف نمی‌شود و روایت منتشرشده به پیش‌نویس بازمی‌گردد. ادامه می‌دهید؟</Text><Button label="تأیید جداسازی تصویر" disabled={busy} onPress={() => void removeStoryImage()} /><Button label="انصراف" disabled={busy} onPress={() => setRemoveImageConfirm(false)} /></View>
-                : <Button label="جداکردن تصویر" disabled={busy || !!confirmation || story.version >= 2147483647} onPress={() => setRemoveImageConfirm(true)} />}
+                : <Button label="جداکردن تصویر" disabled={busy || !!confirmation || dirty || story.version >= 2147483647} onPress={() => setRemoveImageConfirm(true)} />}
             </> : <>
               <Text style={s.text}>هنوز تصویری برای این روایت ثبت نشده است.</Text>
-              <Button label="افزودن تصویر" disabled={busy || !!confirmation || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
+              <Button label="افزودن تصویر" disabled={busy || !!confirmation || dirty || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
             </>}
             {story.published ? <Text style={s.text}>تغییر تصویر، انتشار فعلی روایت را لغو می‌کند و برای نمایش عمومی باید دوباره منتشر شود.</Text> : null}
           </View>
