@@ -140,12 +140,12 @@ describe("native artist story authoring", () => {
     }
     expect(storyImageUploadCommand({ ...initial, version: 2147483647 }, { type: "image", base64: "aGVsbG8=" })).toBeNull();
   });
-  it("uploads a story image with the exact revision and independently confirms the unpublishing result", async () => {
-    const uploaded = { ...initial, version: 2, imageId };
-    scopedResponses([initial], uploaded, [uploaded]);
-    expect(await changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" })).toEqual(uploaded);
+  it("uploads a story image with the exact revision and independently confirms unpublishing", async () => {
+    const uploaded = { ...live, version: 3, published: false, publishedAt: null, imageId };
+    scopedResponses([live], uploaded, [uploaded]);
+    expect(await changeOwnStoryImage("token", live, { kind: "upload", base64: "aGVsbG8=" })).toEqual(uploaded);
     expect(vi.mocked(apiJson).mock.calls.filter(([path, , options]) => path === root + "/" + storyId + "/image" && options?.method === "POST"))
-      .toEqual([[root + "/" + storyId + "/image", "token", { method: "POST", body: JSON.stringify({ version: 1, base64: "aGVsbG8=" }) }]]);
+      .toEqual([[root + "/" + storyId + "/image", "token", { method: "POST", body: JSON.stringify({ version: 2, base64: "aGVsbG8=" }) }]]);
   });
   it("removes the active story image without deleting historical media or changing other fields", async () => {
     const before = { ...initial, imageId };
