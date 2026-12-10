@@ -163,7 +163,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
           <Text style={s.text}>ذخیره متن، روایت را به پیش‌نویس تبدیل می‌کند. انتشار عملیات جداگانه است.</Text>
           <Text style={s.label}>عنوان</Text><TextInput accessibilityLabel="عنوان روایت" style={s.input} value={draft.title} maxLength={200} editable={!busy && !confirmation && (!story || story.version < 2147483647)} onChangeText={title => setDraft(value => ({ ...value, title }))} />
           <Text style={s.label}>متن روایت</Text><TextInput accessibilityLabel="متن روایت" style={[s.input,s.multiline]} multiline value={draft.body} maxLength={10000} editable={!busy && !confirmation && (!story || story.version < 2147483647)} onChangeText={body => setDraft(value => ({ ...value, body }))} />
-          <View style={s.card}>
+          {story ? <View style={s.card}>
             <Text style={s.label}>تصویر روایت</Text>
             <Text style={s.text}>یک تصویر برای هر روایت. فرمت‌های JPEG، PNG و WebP پذیرفته می‌شوند؛ سرور تصویر را پس از پاک‌سازی فراداده به WebP تبدیل و نسخه پردازش‌شده را در فضای خصوصی ذخیره می‌کند. حداکثر حجم فایل ۵ مگابایت است.</Text>
             {story.imageId ? <>
@@ -177,7 +177,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
               <Button label="افزودن تصویر" disabled={busy || !!confirmation || dirty || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
             </>}
             {story.published ? <Text style={s.text}>تغییر تصویر، انتشار فعلی روایت را لغو می‌کند و برای نمایش عمومی باید دوباره منتشر شود.</Text> : null}
-          </View>
+          </View> : null}
           {story?.videoId ? <Text style={s.text}>این روایت ویدیوی ثبت‌شده نیز دارد؛ مدیریت ویدیو در مرحله جداگانه متصل می‌شود.</Text> : null}
           {story?.relatedProductId ? <Text style={s.text}>اثر مرتبط به این روایت متصل است.</Text> : null}
         </View>
