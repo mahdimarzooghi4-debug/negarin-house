@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { changeOwnStory, createOwnStory, normalizeStoryText, readStoryWorkspace, type StoryIntent, type StoryText, type StoryWorkspace } from "../domain/artist-stories";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { apiJson } from "../api/client";
+import { parseProductImageRead } from "../domain/product-media";
+import { changeOwnStory, changeOwnStoryImage, createOwnStory, normalizeStoryText, readOwnStories, readStoryWorkspace, storyImageUploadCommand, type StoryIntent, type StoryText, type StoryWorkspace } from "../domain/artist-stories";
+declare const __DEV__: boolean;
 
 const empty: StoryText = { title: "", body: "" };
 type Confirmation = StoryIntent | { kind: "create"; text: StoryText };
@@ -14,6 +18,9 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false); const [retry, setRetry] = useState(0);
   const [error, setError] = useState(""); const [notice, setNotice] = useState("");
+  const [imageLease, setImageLease] = useState<{ url: string; expiresAt: number } | null>(null);
+  const [imageError, setImageError] = useState(""); const [imageLoading, setImageLoading] = useState(false);
+  const [imageRetry, setImageRetry] = useState(0); const [removeImageConfirm, setRemoveImageConfirm] = useState(false);
   const life = useRef<AbortController | null>(null); const lock = useRef(false);
   useEffect(() => {
     const controller = new AbortController(); life.current = controller; lock.current = false;
@@ -30,6 +37,27 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
   }, [token, artistId, retry]);
   const story = workspace?.stories.find(item => item.id === selected);
   const dirty = !!story && (draft.title !== story.title || draft.body !== story.body);
+  useEffect(() => {
+    const controller = new AbortController();
+    setImageLease(null); setImageError(""); setImageLoading(false); setRemoveImageConfirm(false);
+    if (!story?.imageId) return () => controller.abort();
+    const started = Date.now(); setImageLoading(true);
+    void apiJson("/api/v1/artist/stories/" + story.id + "/images/" + story.imageId, token, { signal: controller.signal })
+      .then(value => {
+        const media = parseProductImageRead(value, story.imageId!, __DEV__);
+        if (!media || controller.signal.aborted) throw new Error("تصویر معتبر نیست.");
+        setImageLease({ url: media.url, expiresAt: started + media.expiresInSeconds * 1000 });
+      })
+      .catch(() => { if (!controller.signal.aborted) setImageError("دریافت تصویر انجام نشد؛ لینک تازه دریافت کنید."); })
+      .finally(() => { if (!controller.signal.aborted) setImageLoading(false); });
+    return () => controller.abort();
+  }, [story?.id, story?.imageId, token, imageRetry]);
+  useEffect(() => {
+    if (!imageLease) return;
+    const remaining = Math.max(0, imageLease.expiresAt - Date.now());
+    const timer = setTimeout(() => setImageLease(null), remaining);
+    return () => clearTimeout(timer);
+  }, [imageLease]);
   function open(id: string | "new" | null) {
     if (lock.current) return;
     const existing = workspace?.stories.find(item => item.id === id);
@@ -59,6 +87,57 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
       if (!signal.aborted) { setWorkspace(null); setSelected(null); setDraft(empty); setError("نتیجه عملیات تأیید نشد. ابتدا فهرست را دوباره دریافت کنید؛ ایجاد جدید به‌صورت خودکار تکرار نمی‌شود."); }
     } finally { if (!signal.aborted) { lock.current = false; setBusy(false); } }
   }
+  function updateStory(fresh: import("../domain/artist-stories").OwnStory, message: string) {
+    setWorkspace(previous => previous ? { ...previous, stories: previous.stories.map(item => item.id === fresh.id ? fresh : item) } : null);
+    setSelected(fresh.id); setDraft({ title: fresh.title, body: fresh.body }); setRemoveImageConfirm(false);
+    setImageLease(null); setImageError(""); setNotice(message); setError("");
+  }
+  async function uploadStoryImage() {
+    const signal = life.current?.signal;
+    if (!story || !signal || signal.aborted || busy || lock.current || confirmation || removeImageConfirm) return;
+    lock.current = true; setBusy(true); setError(""); setNotice(""); setImageError("");
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, allowsMultipleSelection: false, base64: true, exif: false, quality: 0.9 });
+      if (result.canceled || !result.assets[0] || signal.aborted) return;
+      const command = storyImageUploadCommand(story, { type: result.assets[0].type, base64: result.assets[0].base64 });
+      if (!command) throw new Error("تصویر معتبر نیست یا از محدودیت ۵ مگابایت بیشتر است.");
+      const fresh = await changeOwnStoryImage(token, story, { kind: "upload", base64: command.base64 }, signal);
+      if (!signal.aborted) updateStory(fresh, "تصویر در سرور ثبت شد. این تغییر روایت را به پیش‌نویس بازگرداند؛ برای نمایش عمومی، انتشار دوباره لازم است.");
+    } catch (reason) {
+      if (!signal.aborted) {
+        try {
+          const latest = (await readOwnStories(token, artistId, signal)).find(item => item.id === story.id);
+          if (!latest) throw new Error("روایت در فهرست مالک پیدا نشد.");
+          if (latest.imageId !== story.imageId) updateStory(latest, "درخواست تصویر احتمالاً ثبت شده است؛ وضعیت واقعی سرور دریافت شد. برای تکرار بارگذاری اقدام نکنید.");
+          else { updateStory(latest, ""); setError(reason instanceof Error ? reason.message : "بارگذاری تصویر انجام نشد."); }
+        } catch {
+          setWorkspace(null); setSelected(null); setDraft(empty);
+          setError("نتیجه بارگذاری تصویر نامشخص است و وضعیت تازه دریافت نشد. ابتدا فهرست روایت‌ها را دوباره بارگیری کنید.");
+        }
+      }
+    } finally { if (!signal.aborted) { lock.current = false; setBusy(false); } }
+  }
+  async function removeStoryImage() {
+    const signal = life.current?.signal;
+    if (!story?.imageId || !signal || signal.aborted || busy || lock.current || confirmation) return;
+    lock.current = true; setBusy(true); setError(""); setNotice("");
+    try {
+      const fresh = await changeOwnStoryImage(token, story, { kind: "remove" }, signal);
+      if (!signal.aborted) updateStory(fresh, "تصویر از روایت جدا شد؛ فایل و سابقه رسانه حذف نشده است. روایت به پیش‌نویس بازگشت.");
+    } catch (reason) {
+      if (!signal.aborted) {
+        try {
+          const latest = (await readOwnStories(token, artistId, signal)).find(item => item.id === story.id);
+          if (!latest) throw new Error("روایت در فهرست مالک پیدا نشد.");
+          updateStory(latest, latest.imageId === null ? "جداکردن تصویر در سرور ثبت شده است؛ وضعیت تازه دریافت شد." : "");
+          if (latest.imageId !== null) setError(reason instanceof Error ? reason.message : "جداکردن تصویر انجام نشد.");
+        } catch {
+          setWorkspace(null); setSelected(null); setDraft(empty);
+          setError("نتیجه تغییر تصویر نامشخص است؛ ابتدا فهرست روایت‌ها را دوباره بارگیری کنید.");
+        }
+      }
+    } finally { if (!signal.aborted) { lock.current = false; setBusy(false); } }
+  }
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
     <Text style={s.title}>روایت‌های من</Text>
     {!workspace && !error ? <ActivityIndicator color="#07858f" /> : null}
@@ -80,7 +159,23 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
           <Text style={s.text}>ذخیره متن، روایت را به پیش‌نویس تبدیل می‌کند. انتشار عملیات جداگانه است.</Text>
           <Text style={s.label}>عنوان</Text><TextInput accessibilityLabel="عنوان روایت" style={s.input} value={draft.title} maxLength={200} editable={!busy && !confirmation && (!story || story.version < 2147483647)} onChangeText={title => setDraft(value => ({ ...value, title }))} />
           <Text style={s.label}>متن روایت</Text><TextInput accessibilityLabel="متن روایت" style={[s.input,s.multiline]} multiline value={draft.body} maxLength={10000} editable={!busy && !confirmation && (!story || story.version < 2147483647)} onChangeText={body => setDraft(value => ({ ...value, body }))} />
-          {story ? <Text style={s.text}>{story.imageId ? "تصویر ثبت‌شده دارد. " : ""}{story.videoId ? "ویدیوی ثبت‌شده دارد. " : ""}{story.relatedProductId ? "اثر مرتبط ثبت شده است." : ""} مدیریت رسانه و پیوند اثر در مرحله بعد متصل می‌شود.</Text> : null}
+          <View style={s.card}>
+            <Text style={s.label}>تصویر روایت</Text>
+            <Text style={s.text}>یک تصویر برای هر روایت. فرمت‌های JPEG، PNG و WebP پذیرفته می‌شوند؛ سرور تصویر را به WebP تبدیل و نسخه اصلی را در فضای خصوصی نگهداری می‌کند. حداکثر حجم فایل ۵ مگابایت است.</Text>
+            {story.imageId ? <>
+              {imageLease ? <Image accessibilityLabel="تصویر روایت" source={{ uri: imageLease.url }} resizeMode="contain" style={s.storyImage} /> : imageLoading ? <ActivityIndicator color="#07858f" /> : <Text style={s.text}>{imageError || "پیش‌نمایش تصویر دریافت نشده یا مهلت لینک آن پایان یافته است."}</Text>}
+              {!imageLease ? <Button label="دریافت دوباره تصویر" disabled={busy || imageLoading} onPress={() => setImageRetry(value => value + 1)} /> : null}
+              <Button label="جایگزینی تصویر" disabled={busy || !!confirmation || removeImageConfirm || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
+              {removeImageConfirm ? <View style={s.card}><Text style={s.text}>تصویر از نسخه فعال روایت جدا می‌شود؛ فایل و سابقه رسانه حذف نمی‌شود و روایت منتشرشده به پیش‌نویس بازمی‌گردد. ادامه می‌دهید؟</Text><Button label="تأیید جداسازی تصویر" disabled={busy} onPress={() => void removeStoryImage()} /><Button label="انصراف" disabled={busy} onPress={() => setRemoveImageConfirm(false)} /></View>
+                : <Button label="جداکردن تصویر" disabled={busy || !!confirmation || story.version >= 2147483647} onPress={() => setRemoveImageConfirm(true)} />}
+            </> : <>
+              <Text style={s.text}>هنوز تصویری برای این روایت ثبت نشده است.</Text>
+              <Button label="افزودن تصویر" disabled={busy || !!confirmation || story.version >= 2147483647} onPress={() => void uploadStoryImage()} />
+            </>}
+            {story.published ? <Text style={s.text}>تغییر تصویر، انتشار فعلی روایت را لغو می‌کند و برای نمایش عمومی باید دوباره منتشر شود.</Text> : null}
+          </View>
+          {story?.videoId ? <Text style={s.text}>این روایت ویدیوی ثبت‌شده نیز دارد؛ مدیریت ویدیو در مرحله جداگانه متصل می‌شود.</Text> : null}
+          {story?.relatedProductId ? <Text style={s.text}>اثر مرتبط به این روایت متصل است.</Text> : null}
         </View>
         {confirmation ? <View style={s.card}><Text style={s.text}>{confirmation.kind === "publication" ? confirmation.published ? "انتشار همین نسخه روایت را تأیید می‌کنید؟" : "لغو انتشار روایت را تأیید می‌کنید؟" : "ذخیره متن به عنوان پیش‌نویس را تأیید می‌کنید؟"}</Text><Button label="تأیید" disabled={busy} onPress={() => void submit()} /><Button label="انصراف" disabled={busy} onPress={() => setConfirmation(null)} /></View> : <>
           <Button label="ذخیره پیش‌نویس" disabled={busy || (story ? !dirty || story.version >= 2147483647 : selected !== "new" || workspace.stories.length >= 100)} onPress={proposeSave} />
@@ -91,6 +186,7 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
   </ScrollView>;
 }
 const s = StyleSheet.create({
+  storyImage: { width: "100%", height: 210, borderRadius: 10, backgroundColor: "#f3f4f6" },
   content: { padding: 16, paddingBottom: 32, gap: 12 }, title: { color: "#041b65", fontSize: 18, fontWeight: "700", textAlign: "right" },
   label: { color: "#041b65", fontSize: 14, fontWeight: "700", textAlign: "right" }, text: { color: "#334155", fontSize: 13, lineHeight: 23, textAlign: "right" },
   card: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#c3dbdf", borderRadius: 14, padding: 14, gap: 10 },
