@@ -1,6 +1,6 @@
 import "dotenv/config";
 import "reflect-metadata";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createApplication } from "./app.js";
@@ -23,8 +23,19 @@ describe("Service assignment HTTP and PostgreSQL", () => {
     async deleteObject(key) { fileObjects.delete(key); },
     async createUploadUrl() { throw new Error("direct-client-upload-disabled"); }
   };
+  // Dedicated test-only namespace; sequential allocation avoids random collisions with
+  // other suites and skips existing fixtures when the local test database is reused.
+  let phoneSequence = 0;
+  async function nextFixturePhone(): Promise<string> {
+    while (phoneSequence < 9_999_999) {
+      const phone = "+15550000" + String(++phoneSequence).padStart(7, "0");
+      if (!await db.otpChallenge.findUnique({ where: { phone }, select: { id: true } }) &&
+          !await db.identityUser.findUnique({ where: { phone }, select: { id: true } })) return phone;
+    }
+    throw new Error("Service assignment test phone namespace exhausted");
+  }
   async function signIn(role: "artist" | "customer" | "staff" | "service_partner" = "artist", domain?: string, organizationId?: string) {
-    const phone = `+1555${randomInt(1_000_000, 9_999_999)}`;
+    const phone = await nextFixturePhone();
     await identity.requestCode(phone); const u = await identity.verifyCode(phone, codes.get(phone)!);
     const grant = await db.roleGrant.create({ data: { userId: u.userId, role, organizationId, ...(domain ? { staffDomains: { create: [{ domain }] } } : {}) } });
     await contexts.select(u.sessionToken, grant.id);
