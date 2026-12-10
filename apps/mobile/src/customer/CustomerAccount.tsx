@@ -10,8 +10,8 @@ import { readProfile, saveProfile, type Profile } from "./profile";
 type Access = { kind: "checking" } | { kind: "signed-out" } | { kind: "error"; message: string } |
   { kind: "missing"; token: string } | { kind: "choose"; token: string; grants: IdentityGrant[] } | { kind: "ready"; token: string };
 export type CustomerSession = { token: string; busyLogout: boolean; onLogout: () => void; onUnauthorized: () => void };
-export function CustomerAccount({ onOrders, onAddresses }: { onOrders?: () => void; onAddresses?: () => void }) {
-  return <CustomerAccess render={access => <AccountProfile {...access} onOrders={onOrders} onAddresses={onAddresses} />} />;
+export function CustomerAccount({ onOrders, onAddresses, onFavorites }: { onOrders?: () => void; onAddresses?: () => void; onFavorites?: () => void }) {
+  return <CustomerAccess render={access => <AccountProfile {...access} onOrders={onOrders} onAddresses={onAddresses} onFavorites={onFavorites} />} />;
 }
 
 export function CustomerAccess({ render }: { render: (access: CustomerSession) => ReactNode }) {
@@ -62,7 +62,7 @@ export function CustomerAccess({ render }: { render: (access: CustomerSession) =
 function Button({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button, disabled && styles.disabled]}><Text style={styles.white}>{label}</Text></Pressable>;
 }
-function AccountProfile({ token, busyLogout, onLogout, onUnauthorized, onOrders, onAddresses }: CustomerSession & { onOrders?: () => void; onAddresses?: () => void }) {
+function AccountProfile({ token, busyLogout, onLogout, onUnauthorized, onOrders, onAddresses, onFavorites }: CustomerSession & { onOrders?: () => void; onAddresses?: () => void; onFavorites?: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null); const [name, setName] = useState("");
   const [edit, setEdit] = useState(false); const [busy, setBusy] = useState(false);
   const [error, setError] = useState(""); const [success, setSuccess] = useState(""); const [retry, setRetry] = useState(0);
@@ -107,7 +107,7 @@ function AccountProfile({ token, busyLogout, onLogout, onUnauthorized, onOrders,
       {profile && !edit ? <>
         <Pressable accessibilityRole="button" disabled={busyLogout} onPress={() => setEdit(true)} style={styles.profileCard}><Text style={styles.title}>{profile.displayName || "پروفایل من"}</Text><Text style={styles.message}>اطلاعات حساب و ترجیحاتت را مدیریت کن.</Text></Pressable>
         <Text style={styles.title}>دسترسی سریع</Text>
-        <View style={styles.tiles}>{["سفارش‌های من", "ذخیره‌شده‌ها", "دنبال‌شده‌ها", "آدرس‌ها"].map(label => <Pressable key={label} accessibilityRole="button" disabled={label === "سفارش‌های من" ? !onOrders : label === "آدرس‌ها" ? !onAddresses : true} onPress={label === "آدرس‌ها" ? onAddresses : label === "سفارش‌های من" ? onOrders : undefined} style={styles.tile}><Text style={styles.label}>{label}</Text><Text style={styles.message}>{label === "سفارش‌های من" ? "پیگیری سفارش‌های جاری و گذشته" : label === "آدرس‌ها" ? "مدیریت نشانی‌های ارسال" : "در این نسخه فعال نیست"}</Text></Pressable>)}</View>
+        <View style={styles.tiles}>{["سفارش‌های من", "ذخیره‌شده‌ها", "دنبال‌شده‌ها", "آدرس‌ها"].map(label => <Pressable key={label} accessibilityRole="button" disabled={label === "سفارش‌های من" ? !onOrders : label === "آدرس‌ها" ? !onAddresses : label === "ذخیره‌شده‌ها" ? !onFavorites : true} onPress={label === "آدرس‌ها" ? onAddresses : label === "سفارش‌های من" ? onOrders : label === "ذخیره‌شده‌ها" ? onFavorites : undefined} style={styles.tile}><Text style={styles.label}>{label}</Text><Text style={styles.message}>{label === "سفارش‌های من" ? "پیگیری سفارش‌های جاری و گذشته" : label === "آدرس‌ها" ? "مدیریت نشانی‌های ارسال" : label === "ذخیره‌شده‌ها" ? "مدیریت آثار مورد علاقه" : "در این نسخه فعال نیست"}</Text></Pressable>)}</View>
         <Text style={styles.title}>حساب و پشتیبانی</Text>
         <Pressable accessibilityRole="button" disabled={busyLogout} onPress={() => setEdit(true)} style={styles.field}><Text style={styles.label}>اطلاعات حساب</Text><Text style={styles.message}>ویرایش اطلاعات پایه حساب</Text></Pressable>
         <Button label={busyLogout ? "در حال خروج…" : "خروج از حساب"} disabled={busyLogout || busy} onPress={onLogout} />
