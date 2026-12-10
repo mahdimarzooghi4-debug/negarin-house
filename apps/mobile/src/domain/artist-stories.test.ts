@@ -83,6 +83,31 @@ describe("native artist story authoring", () => {
     expect(await changeOwnStory("token", before, { kind: "save", text: after })).toEqual(after);
     expect(writes()).toEqual([[root + "/" + storyId, "token", { method: "PUT", body: JSON.stringify({ version: 2, title: edited.title, body: edited.body }) }]]);
   });
+  it("accepts identical snapshots in different property orders", async () => {
+    const reordered = Object.fromEntries(Object.entries(initial).reverse()) as OwnStory;
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(initial));
+    identity(); vi.mocked(apiJson).mockResolvedValueOnce([initial]).mockResolvedValueOnce(live).mockResolvedValueOnce([live]);
+    expect(await changeOwnStory("token", reordered, { kind: "publication", published: true })).toEqual(live);
+    expect(writes()).toHaveLength(1);
+  });
+  it("still rejects changes to any snapshot field at the same revision", async () => {
+    const changed = [
+      { ...initial, id: otherId }, { ...initial, artistId: otherId },
+      { ...initial, title: "عنوان دیگر" }, { ...initial, body: "متن دیگر" },
+      { ...initial, published: true, publishedAt: time },
+      { ...initial, createdAt: "2026-10-04T09:00:00.000Z" },
+      { ...initial, imageId }, { ...initial, videoId: imageId }, { ...initial, relatedProductId: otherId }
+    ];
+    for (const current of changed) {
+      identity(); vi.mocked(apiJson).mockResolvedValueOnce([current]);
+      await expect(changeOwnStory("token", initial, { kind: "publication", published: true })).rejects.toThrow();
+    }
+    expect(writes()).toHaveLength(0);
+    const changedPublicationDate = { ...live, publishedAt: "2026-10-04T11:00:00.000Z" };
+    identity(); vi.mocked(apiJson).mockResolvedValueOnce([changedPublicationDate]);
+    await expect(changeOwnStory("token", live, { kind: "publication", published: false })).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
   it("publishes only with an explicit version-bound command", async () => {
     identity(); vi.mocked(apiJson).mockResolvedValueOnce([initial]).mockResolvedValueOnce(live).mockResolvedValueOnce([live]);
     expect(await changeOwnStory("token", initial, { kind: "publication", published: true })).toEqual(live);
