@@ -17,10 +17,11 @@ function Review({ token, onUnauthorized, onBack, onAddresses }: { token: string;
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const request = useRef<AbortController | null>(null);
+  const lock = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     request.current = controller;
-    setSnapshot(null); setSelected(null); setReview(null); setError(""); setBusy(false);
+    setSnapshot(null); setSelected(null); setReview(null); setError(""); setBusy(false); lock.current = false;
     void readCheckout(token, controller.signal).then(result => {
       if (!controller.signal.aborted) setSnapshot(result);
     }).catch(reason => {
@@ -31,8 +32,8 @@ function Review({ token, onUnauthorized, onBack, onAddresses }: { token: string;
     return () => { controller.abort(); request.current?.abort(); request.current = null; };
   }, [token, retry, onUnauthorized]);
   async function confirm() {
-    if (!snapshot || !selected || busy || request.current?.signal.aborted) return;
-    if (request.current && !request.current.signal.aborted && busy) return;
+    if (!snapshot || !selected || lock.current || request.current?.signal.aborted) return;
+    lock.current = true;
     const controller = new AbortController(); request.current = controller;
     setBusy(true); setError("");
     try {
@@ -44,7 +45,7 @@ function Review({ token, onUnauthorized, onBack, onAddresses }: { token: string;
       setSnapshot(null); setSelected(null); setReview(null);
       if (reason instanceof ApiError && reason.status === 401) onUnauthorized();
       else setError("اطلاعات سفارش تأیید نشد. تازه‌سازی و دوباره انتخاب کنید.");
-    } finally { if (!controller.signal.aborted) setBusy(false); }
+    } finally { if (!controller.signal.aborted) { lock.current = false; setBusy(false); } }
   }
   return <View style={s.flex}>
     <View style={s.header}><Text style={s.title}>{review ? "بررسی سفارش" : "اطلاعات ارسال"}</Text><Pressable accessibilityRole="button" accessibilityLabel="بازگشت به سبد" disabled={busy} onPress={onBack} style={s.back}><Text style={s.stepText}>←</Text></Pressable></View>
