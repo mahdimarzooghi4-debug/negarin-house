@@ -5,6 +5,7 @@ import {ArtistProductsListLive,ArtistProductEditorLive} from "../../../features/
 import {ArtistOrdersLive} from "../../../features/artist-mobile/live-orders";
 import CustomerMobileSavedLive from "../../../features/customer-mobile/live-saved";
 import {ArtistAuthorLive} from "../../../features/artist/live-author";
+import {ArtistSupportLedgerLive} from "../../../features/artist/live-support-ledger";
 import {CustomerArtistStoreLive,CustomerArtistStoriesLive,CustomerStoryViewerLive} from "../../../features/customer-web/live-public-content";
 import CustomerHomeLive from "../../../features/customer-web/live-home";
 import CustomerFavoritesLive from "../../../features/customer-web/live-favorites";
@@ -46,6 +47,7 @@ export default async function LocalizedPortalPage({
   if(portal==="customer-mobile"&&locale==="saved")return <CustomerMobileSavedLive/>;
   if(portal==="artist" && ["storefront-editor","stories","story-new","story-editor"].includes(locale)) return <ArtistAuthorLive key={locale+String(query.id??"")} screen={locale} id={parseRequiredUuidQuery(query.id)??""}/>;
   if(portal==="artist" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="artist" mode={locale==="support-report"?"summary":"activity"} />;
+  if(portal==="artist" && ["support-relationships","support-allocations"].includes(locale)) return <ArtistSupportLedgerLive mode={locale==="support-relationships"?"relationships":"allocations"} id={parseRequiredUuidQuery(query.id)??""} />;
   if(portal==="admin" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="admin" mode={locale==="support-report"?"summary":"activity"} />;
 
   if (portal === "customer" && locale === "artist-store") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerArtistStoreLive key={id} id={id}/>;}
