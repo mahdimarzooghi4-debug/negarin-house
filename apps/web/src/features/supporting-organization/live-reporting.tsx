@@ -169,9 +169,9 @@ export function SupportingOrganizationReportingLive({mode}:{mode:Mode}) {
         </tr>)}</tbody>
       </table></div>
       <div className={styles.pagination}>
-        <button disabled={page<=1||state==="loading"} onClick={()=>setPage(value=>Math.max(1,value-1))}>قبلی</button>
+        <button disabled={page<=1} onClick={()=>setPage(value=>Math.max(1,value-1))}>قبلی</button>
         <span>صفحهٔ {faNumber(activity.page)}</span>
-        <button disabled={!activity.hasMore||state==="loading"} onClick={()=>setPage(value=>value+1)}>بعدی</button>
+        <button disabled={!activity.hasMore} onClick={()=>setPage(value=>value+1)}>بعدی</button>
       </div>
     </section>}
   </main>;
