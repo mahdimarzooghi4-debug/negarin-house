@@ -75,3 +75,24 @@ export function createServiceEventWorker(redisUrl:string,processor:Processor<Ser
     concurrency:2
   });
 }
+
+
+// Protected operations API uses this bounded Redis inspection to report broker
+// availability and queue pressure without exposing job payloads or Redis errors.
+export async function inspectServiceEventQueue(redisUrl:string){
+  const queue=createServiceEventQueue(redisUrl);
+  try{
+    await queue.waitUntilReady();
+    const counts=await queue.getJobCounts("waiting","active","delayed","failed");
+    return {available:true as const,counts:{
+      waiting:counts.waiting??0,
+      active:counts.active??0,
+      delayed:counts.delayed??0,
+      failed:counts.failed??0
+    }};
+  }catch{
+    return {available:false as const,counts:null};
+  }finally{
+    try{await queue.close();}catch{/* redacted; inspection is best-effort */}
+  }
+}

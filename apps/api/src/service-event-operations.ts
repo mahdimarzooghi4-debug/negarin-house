@@ -4,6 +4,8 @@ import { enforceDecision } from "./authorization.guard.js";
 import { parseArtistProductId } from "./artist-products.js";
 import { parseOrderPage } from "./customer-orders.js";
 import { PrismaService } from "./prisma.service.js";
+import { loadConfig } from "@negarin/config";
+import { inspectServiceEventQueue } from "@negarin/queue";
 
 const states=["pending","processed","dead"] as const;
 type State=typeof states[number];
@@ -44,6 +46,33 @@ export class ServiceEventOperationsService{
     const result=rows[0]!;
     return {...result,oldestDueAt:result.oldestDueAt?.toISOString()??null,asOf:result.asOf.toISOString(),consumer:"service_event_v1",scope:"internal_processing"};
   }
+  async monitoring(context:AuthorizationContext){
+    readAccess(context);
+    const events=await this.summary(context);
+    const broker=await inspectServiceEventQueue(loadConfig().REDIS_URL);
+    const alerts:Array<{code:string;severity:"warning"|"critical";source:string;observed:string|null;threshold:string|null}>=[];
+    const dead=BigInt(events.dead);
+    const due=BigInt(events.due);
+    if(dead>0n)alerts.push({code:"service_event_dead_letters",severity:"critical",source:"postgresql",observed:events.dead,threshold:"0"});
+    if(!broker.available)alerts.push({code:"redis_unavailable",severity:"critical",source:"redis",observed:null,threshold:"available"});
+    else if(broker.counts!.failed>0)alerts.push({code:"queue_failed_jobs",severity:"warning",source:"bullmq",observed:String(broker.counts!.failed),threshold:"0"});
+    let overdueSeconds:number|null=null;
+    if(due>0n&&events.oldestDueAt){
+      overdueSeconds=Math.max(0,Math.floor((Date.parse(events.asOf)-Date.parse(events.oldestDueAt))/1000));
+      if(overdueSeconds>=120)alerts.push({code:"service_event_backlog_overdue",severity:"critical",source:"postgresql",observed:String(overdueSeconds),threshold:"120"});
+    }
+    return {
+      status:alerts.some(x=>x.severity==="critical")?"degraded":"healthy",
+      asOf:events.asOf,
+      scope:"internal_processing",
+      database:"ok",
+      redis:broker.available?"ok":"unavailable",
+      queue:broker.available?broker.counts:null,
+      events:{pending:events.pending,due:events.due,processed:events.processed,dead:events.dead,oldestDueAt:events.oldestDueAt,overdueSeconds},
+      alerts
+    };
+  }
+
   async list(context:AuthorizationContext,query:ReturnType<typeof parseOutboxPage>){
     readAccess(context);
     const rows=await this.db.serviceEventOutbox.findMany({where:query.state?{state:query.state}:{},select,

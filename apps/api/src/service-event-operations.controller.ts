@@ -10,6 +10,8 @@ export class ServiceEventOperationsController{
   constructor(private readonly operations:ServiceEventOperationsService){}
   @Get("summary") @Header("Cache-Control","no-store")
   summary(@Req() r:AuthorizedRequest){return this.operations.summary(r.authorizationContext!);}
+  @Get("monitoring") @Header("Cache-Control","no-store")
+  monitoring(@Req() r:AuthorizedRequest){return this.operations.monitoring(r.authorizationContext!);}
   @Get() @Header("Cache-Control","no-store")
   list(@Req() r:AuthorizedRequest,@Query() query:Record<string,unknown>){return this.operations.list(r.authorizationContext!,parseOutboxPage(query));}
   @Get(":id/history") @Header("Cache-Control","no-store")
