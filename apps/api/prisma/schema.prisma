@@ -48,6 +48,7 @@ model IdentityUser {
   createdServiceRequests ServiceRequest[] @relation("ServiceCreator")
   serviceAssignments ServiceAssignment[]
   serviceEvents ServiceRequestEvent[]
+  serviceEventRedrives ServiceEventRedrive[]
   serviceExecutionEvents ServiceExecutionEvent[]
   serviceDeliverableFiles ServiceDeliverableFile[]
   createdServiceCatalogItems ServiceCatalogItem[] @relation("ServiceCatalogCreator")
@@ -1044,12 +1045,14 @@ model ServiceEventOutbox {
   sourceEventId String @id @db.Uuid
   source ServiceRequestEvent @relation(fields: [sourceEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   state String @default("pending")
+  generation Int @default(0)
   attempts Int @default(0)
   availableAt DateTime @default(now())
   processedAt DateTime?
   failedAt DateTime?
   lastFailure String?
   receipt ServiceEventReceipt?
+  redrives ServiceEventRedrive[]
   @@index([state, availableAt, sourceEventId])
   @@map("service_event_outbox")
 }
@@ -1060,4 +1063,22 @@ model ServiceEventReceipt {
   consumer String @default("service_event_v1")
   processedAt DateTime @default(now())
   @@map("service_event_receipts")
+}
+
+model ServiceEventRedrive {
+  id String @id @default(uuid()) @db.Uuid
+  sourceEventId String @db.Uuid
+  outbox ServiceEventOutbox @relation(fields: [sourceEventId], references: [sourceEventId], onDelete: Restrict, onUpdate: Restrict)
+  generation Int
+  idempotencyKey String @db.Uuid
+  actorUserId String @db.Uuid
+  actor IdentityUser @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  reason String
+  priorFailedAt DateTime
+  priorAttempts Int
+  priorFailure String
+  createdAt DateTime @default(now())
+  @@unique([sourceEventId, generation])
+  @@unique([sourceEventId, idempotencyKey])
+  @@map("service_event_redrives")
 }
