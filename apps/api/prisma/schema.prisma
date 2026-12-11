@@ -418,6 +418,7 @@ model ServiceRequestEvent {
   requestTraceId String
   createdAt DateTime @default(now())
   @@unique([requestId, version])
+  outbox ServiceEventOutbox?
   @@map("service_request_events")
 }
 
@@ -1036,4 +1037,27 @@ model ArtistStoryVideo {
  byteLength Int
  @@index([storyId])
  @@map("artist_story_videos")
+}
+
+
+model ServiceEventOutbox {
+  sourceEventId String @id @db.Uuid
+  source ServiceRequestEvent @relation(fields: [sourceEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  state String @default("pending")
+  attempts Int @default(0)
+  availableAt DateTime @default(now())
+  processedAt DateTime?
+  failedAt DateTime?
+  lastFailure String?
+  receipt ServiceEventReceipt?
+  @@index([state, availableAt, sourceEventId])
+  @@map("service_event_outbox")
+}
+
+model ServiceEventReceipt {
+  sourceEventId String @id @db.Uuid
+  outbox ServiceEventOutbox @relation(fields: [sourceEventId], references: [sourceEventId], onDelete: Restrict, onUpdate: Restrict)
+  consumer String @default("service_event_v1")
+  processedAt DateTime @default(now())
+  @@map("service_event_receipts")
 }
