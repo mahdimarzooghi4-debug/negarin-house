@@ -54,7 +54,8 @@ function execution(v:unknown):Execution{
   const ids=new Set(distinct(files.map(f=>f.id)));
   requireValue(files.length<=100&&submittedFileIds.length<=8&&submittedFileIds.every(id=>ids.has(id))&&files.every(f=>f.uploadedExecutionVersion<=rev));
   requireValue(history.length>0&&history[0]?.version===0&&history[0]?.fromStatus===null&&history[0]?.toStatus==="accepted"&&history.at(-1)?.toStatus===status);
-  requireValue(history.every((e,i)=>e.version<=rev&&(!i||e.version>history[i-1]!.version)&&e.fileIds.every(id=>ids.has(id))));
+  requireValue(history.every((e,i)=>e.version<=rev&&(!i||(e.version>history[i-1]!.version&&e.fromStatus===history[i-1]!.toStatus))&&e.fileIds.every(id=>ids.has(id))));
+  requireValue(files.every(f=>history.some(e=>e.toStatus==="submitted"&&e.fileIds.includes(f.id))));
   // Artist history omits draft file uploads, so execution revisions may have gaps.
   requireValue(x.scheduleSource===(scheduledStart?"partner_proposal":null)&&x.progressSource===(progressSummary?"partner_report":null)&&x.completionSource===(status==="completed"?"staff_review":null)&&x.submissionKind===(submissionSummary?(submittedFileIds.length?"report_with_files":"text_report"):null));
   return {status,version:rev,scheduledStart,scheduledEnd,scheduleSource:scheduledStart?"partner_proposal":null,scheduleSummary,progressSummary,submissionSummary,submissionKind:submissionSummary?(submittedFileIds.length?"report_with_files":"text_report"):null,progressSource:progressSummary?"partner_report":null,reviewSummary:nullableText(x.reviewSummary,4000),completionSource:status==="completed"?"staff_review":null,updatedAt:date(x.updatedAt),submittedFileIds,files,history};
@@ -64,11 +65,13 @@ export function parseServiceRequest(v:unknown):ServiceRequest{
   const status=choice(x.status,requestStates),rev=version(x.version);
   const history=list(x.history,v=>{const e=record(v,["version","action","createdAt"]);return {version:version(e.version),action:choice(e.action,actions),createdAt:date(e.createdAt)};});
   requireValue(history.length===rev+1&&history.every((e,i)=>e.version===i)&&history[0]?.action==="created");
+  const last=history.at(-1)?.action;
+  requireValue(status==="awaiting_assignment"?(last==="created"||last==="declined"):last===status);
   let assignment:ServiceRequest["assignment"]=null;
   if(status==="awaiting_assignment"){requireValue(x.assignment===null);}
   else {const a=record(x.assignment,["id","status","responseSummary","execution"]);requireValue(a.status===status);
     const responseSummary=nullableText(a.responseSummary,2000);
-    requireValue(status==="assigned"?a.execution===null&&responseSummary===null:a.execution!==null&&responseSummary!==null);
+    requireValue(status==="assigned"?a.execution===null&&responseSummary===null:a.execution!==null);
     assignment={id:uuid(a.id),status,responseSummary,execution:a.execution===null?null:execution(a.execution)};
   }
   return {id:uuid(x.id),serviceId:x.serviceId===null?null:uuid(x.serviceId),title:text(x.title,200),description:text(x.description,2000),status,version:rev,createdAt:date(x.createdAt),assignment,history};
