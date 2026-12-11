@@ -80,6 +80,56 @@ describe("Service assignment HTTP and PostgreSQL", () => {
   function uploadFile(u: User, id: string, payload: object) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/files`, headers: u.headers, payload }); }
   function readFile(u: User, id: string, fileId: string, audience = "service-partner/assignments") { return app.inject({ method: "GET", url: `/api/v1/${audience}/${id}/files/${fileId}`, headers: u.headers }); }
   function submitFiles(u: User, id: string, version: number, fileIds: string[]) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/execution`, headers: u.headers, payload: { version, action: "submit", summary: "نتیجه همراه فایل", fileIds } }); }
+  it("protects operational event reads and requires exact audited redrive of terminal failure", async () => {
+    const s=await setup();
+    const root="/api/v1/admin/service-event-outbox";
+    const e=await db.serviceRequestEvent.findFirstOrThrow({where:{requestId:s.id,version:0}});
+    const id=e.id;
+    const url=root+"/"+id;
+    const call=(u:User,path:string)=>app.inject({method:"GET",url:path,headers:u.headers});
+    expect((await call(s.artist,root+"/summary")).statusCode).toBe(403);
+    expect((await call(s.partner,root)).statusCode).toBe(403);
+    expect((await call(s.staff,root+"?state=unknown")).statusCode).toBe(400);
+    const summary=await call(s.staff,root+"/summary");
+    expect(summary.statusCode).toBe(200);
+    expect(summary.headers["cache-control"]).toBe("no-store");
+    expect(summary.json()).toMatchObject({scope:"internal_processing",consumer:"service_event_v1",pending:expect.any(String),dead:expect.any(String),due:expect.any(String)});
+    const read=await call(s.staff,url+"/history");
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({current:{sourceEventId:id,generation:0,state:"pending",source:{requestId:s.id,action:"created"},receipt:null},items:[]});
+    expect(JSON.stringify(read.json())).not.toContain(s.command.internalNote);
+    expect(read.json().current.source).not.toHaveProperty("command");
+    const operator=await signIn("staff","services");
+    await db.staffDomainGrant.create({data:{roleGrantId:operator.grantId,domain:"settings"}});
+    const second=await signIn("staff","services");
+    await db.staffDomainGrant.create({data:{roleGrantId:second.grantId,domain:"settings"}});
+    const send=(u:User,payload:object)=>app.inject({method:"POST",url:url+"/redrive",headers:u.headers,payload});
+    const command={generation:0,failedAt:new Date().toISOString(),idempotencyKey:randomUUID(),reason:"Verified operational repair"};
+    expect((await send(s.staff,command)).statusCode).toBe(403);
+    expect((await send(operator,command)).statusCode).toBe(409);
+    // Test-only failure preparation uses the same legal DB transition guard.
+    for(let i=1;i<=5;i++)await db.$executeRawUnsafe('UPDATE "service_event_outbox" SET "attempts"=$2, "state"=CASE WHEN $2=5 THEN \'dead\' ELSE \'pending\' END, "lastFailure"=\'internal_consumer_failed\', "failedAt"=CASE WHEN $2=5 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "sourceEventId"=$1::uuid',id,i);
+    const dead=await db.serviceEventOutbox.findUniqueOrThrow({where:{sourceEventId:id}});
+    const exact={...command,failedAt:dead.failedAt!.toISOString()};
+    await expect(db.$executeRawUnsafe('UPDATE "service_event_outbox" SET "state"=\'pending\', "attempts"=0,"generation"=1,"failedAt"=NULL,"lastFailure"=NULL WHERE "sourceEventId"=$1::uuid',id)).rejects.toThrow();
+    expect((await send(operator,{...exact,generation:1})).statusCode).toBe(409);
+    expect((await send(operator,{...exact,reason:" "})).statusCode).toBe(400);
+    expect((await send(operator,{...exact,force:true})).statusCode).toBe(400);
+    const responses=await Promise.all([send(operator,exact),send(operator,exact)]);
+    for(const result of responses){
+      expect(result.statusCode).toBe(201);
+      expect(result.json()).toMatchObject({current:{state:"pending",generation:1,attempts:0,failedAt:null,receipt:null},redrive:{generation:1,priorAttempts:5,priorFailedAt:exact.failedAt,actorUserId:operator.userId,reason:exact.reason}});
+    }
+    expect(responses[0]!.json().redrive.id).toBe(responses[1]!.json().redrive.id);
+    expect((await send(second,exact)).statusCode).toBe(409);
+    expect((await send(operator,{...exact,reason:"Changed"})).statusCode).toBe(409);
+    expect((await send(operator,{...exact,idempotencyKey:randomUUID()})).statusCode).toBe(409);
+    const history=await call(s.staff,url+"/history");
+    expect(history.json().items).toHaveLength(1);
+    expect(history.json().items[0]).not.toHaveProperty("idempotencyKey");
+    await expect(db.serviceEventRedrive.delete({where:{id:history.json().items[0].id}})).rejects.toThrow();
+    expect(await db.serviceRequestEvent.count({where:{requestId:s.id}})).toBe(1);
+  });
   it("atomically enqueues real service creation and assignment exactly once on replay", async () => {
     const s = await setup();
     const rows = () => db.serviceEventOutbox.findMany({where:{source:{requestId:s.id}},include:{source:true},orderBy:{source:{version:"asc"}}});
