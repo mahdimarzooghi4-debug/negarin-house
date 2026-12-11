@@ -21,7 +21,7 @@ function parseAssignment(v:unknown):Assignment|null{
     if(!record(v.execution)||!status(v.execution.status)||typeof v.execution.version!=="number"||!Number.isSafeInteger(v.execution.version)||
       typeof v.execution.updatedAt!=="string"||!Number.isFinite(new Date(v.execution.updatedAt).getTime())||!Array.isArray(v.execution.files))return null;
     const e=v.execution;
-    const files=e.files.map(parseUploadedFile);if(files.some(file=>file===null))return null;
+    const files=(e.files as unknown[]).map((file:unknown)=>parseUploadedFile(file));if(files.some(file=>file===null))return null;
     const nullable=(x:unknown)=>x===null||typeof x==="string";
     if(!nullable(e.scheduledStart)||!nullable(e.scheduledEnd)||!nullable(e.scheduleSummary)||!nullable(e.progressSummary)||!nullable(e.submissionSummary)||!nullable(e.reviewSummary))return null;
     execution={status:e.status as Status,version:e.version as number,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt as string,files:files as UploadedFile[]};
@@ -34,7 +34,7 @@ function parseExecution(v:unknown):Execution|null{
   if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime())||!Array.isArray(v.files))return null;
   const nullable=(x:unknown)=>x===null||typeof x==="string";
   if(!nullable(v.scheduledStart)||!nullable(v.scheduledEnd)||!nullable(v.scheduleSummary)||!nullable(v.progressSummary)||!nullable(v.submissionSummary)||!nullable(v.reviewSummary))return null;
-  const files=v.files.map(parseUploadedFile);if(files.some(file=>file===null))return null;
+  const files=(v.files as unknown[]).map((file:unknown)=>parseUploadedFile(file));if(files.some(file=>file===null))return null;
   return {status:v.status as Status,version:v.version as number,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt as string,files:files as UploadedFile[]};
 }
 function parsePage(v:unknown):Page|null{
