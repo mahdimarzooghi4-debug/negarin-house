@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 vi.mock("../api/client",()=>({apiJson:vi.fn()}));
 import {apiJson} from "../api/client";
-import {parseCatalogItem,parseServicePage,parseServiceRequest,readServicePage,readServiceRequest} from "./artist-services";
+import {parseDeliverableLease,readDeliverableLease,parseCatalogItem,parseServicePage,parseServiceRequest,readServicePage,readServiceRequest} from "./artist-services";
 const artist="00000000-0000-4000-8000-000000000001";
 const id="00000000-0000-4000-8000-000000000002";
 const serviceId="00000000-0000-4000-8000-000000000003";
@@ -64,6 +64,29 @@ describe("artist service read contracts",()=>{
     identity(artist,"customer");await expect(readServiceRequest("token",artist,id)).rejects.toThrow();
     identity(serviceId);await expect(readServicePage("token",artist,"catalog",1)).rejects.toThrow();
     expect(vi.mocked(apiJson).mock.calls.filter(([path])=>path.includes("/service-requests/"))).toHaveLength(2);
+  });
+  it("validates the signed lease against every immutable file field and exact TTL",()=>{
+    const now=Date.now(),url="https://private.example.test/file?sig=example";
+    const raw={...file,url,expiresInSeconds:300};
+    expect(parseDeliverableLease(raw,parseServiceRequest(accepted).assignment!.execution!.files[0]!,now)).toEqual({file,url,expiresAt:now+300000});
+    for(const bad of [{...raw,sha256:"b".repeat(64)},{...raw,byteLength:124},{...raw,expiresInSeconds:301},{...raw,url:"http://example.test/a"},{...raw,url:"https://user@example.test/a"},{...raw,url:"https://example.test/a#fragment"},{...raw,objectKey:"private"}])
+      expect(()=>parseDeliverableLease(bad,parseServiceRequest(accepted).assignment!.execution!.files[0]!,now)).toThrow();
+  });
+  it("independently checks ownership and submitted file lineage before private lease read",async()=>{
+    const expected=parseServiceRequest(accepted).assignment!.execution!.files[0]!;
+    identity();vi.mocked(apiJson).mockResolvedValueOnce(accepted).mockResolvedValueOnce({...file,url:"https://private.example.test/file",expiresInSeconds:300});
+    expect((await readDeliverableLease("token",artist,id,assignmentId,expected)).file).toEqual(expected);
+    expect(vi.mocked(apiJson)).toHaveBeenLastCalledWith("/api/v1/artist/service-assignments/"+assignmentId+"/files/"+fileId,"token",{signal:undefined});
+  });
+  it("does not request a storage lease for a stale file, foreign assignment or unaccepted request",async()=>{
+    const expected=parseServiceRequest(accepted).assignment!.execution!.files[0]!;
+    identity();vi.mocked(apiJson).mockResolvedValueOnce(accepted);
+    await expect(readDeliverableLease("token",artist,id,serviceId,expected)).rejects.toThrow();
+    identity();vi.mocked(apiJson).mockResolvedValueOnce(accepted);
+    await expect(readDeliverableLease("token",artist,id,assignmentId,{...expected,label:"changed"})).rejects.toThrow();
+    identity();vi.mocked(apiJson).mockResolvedValueOnce(assigned);
+    await expect(readDeliverableLease("token",artist,id,assignmentId,expected)).rejects.toThrow();
+    expect(vi.mocked(apiJson).mock.calls.filter(([path])=>path.includes("/files/"))).toHaveLength(0);
   });
   it("does not read invalid pages or cancelled sessions",async()=>{
     await expect(readServicePage("token",artist,"catalog",1001)).rejects.toThrow();
