@@ -9,7 +9,7 @@ import { POST as progress } from "../app/api/service-partner/assignments/[id]/ex
 afterEach(()=>vi.unstubAllGlobals());
 const token="A".repeat(43), id="6ecbe8a8-19b1-42b8-a773-0bd83d4b14be";
 function req(url:string,method="GET",body?:unknown,withSession=true){
-  return new NextRequest("https://web.example"+url,{method,headers:{...(withSession?{"cookie":"negarin_session="+token}:{}),...(body===undefined?{}:{"content-type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  return new NextRequest("https://web.example"+url,{method,headers:{"origin":"https://web.example",...(withSession?{"cookie":"negarin_session="+token}:{}),...(body===undefined?{}:{"content-type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
 }
 describe("service partner assignment web boundary",()=>{
   it("uses bounded pagination and forwards the server session",async()=>{
