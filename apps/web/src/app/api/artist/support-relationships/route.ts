@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { authenticatedProxy } from "../../../../../server/api-proxy";
+import { authenticatedProxy } from "../../../../server/api-proxy";
 
 function pageQuery(request: NextRequest): string | null {
   const params=request.nextUrl.searchParams;

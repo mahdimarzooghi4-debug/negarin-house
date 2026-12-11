@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { authenticatedProxy } from "../../../../../../server/api-proxy";
+import { authenticatedProxy } from "../../../../../server/api-proxy";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export async function GET(request:NextRequest,{params}:{params:Promise<{id:string}>}){
