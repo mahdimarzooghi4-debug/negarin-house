@@ -28,6 +28,12 @@ function parseAssignment(v:unknown):Assignment|null{
   if(v.responseSummary!==null&&typeof v.responseSummary!=="string")return null;
   return {id:v.id,requestId:v.requestId,serviceId:v.serviceId as string|null,title:v.title,description:v.description,commandVersion:v.commandVersion,status:v.status,responseSummary:v.responseSummary as string|null,assignedAt:v.assignedAt,execution};
 }
+function parseExecution(v:unknown):Execution|null{
+  if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime()))return null;
+  const nullable=(x:unknown)=>x===null||typeof x==="string";
+  if(!nullable(v.scheduledStart)||!nullable(v.scheduledEnd)||!nullable(v.scheduleSummary)||!nullable(v.progressSummary)||!nullable(v.submissionSummary)||!nullable(v.reviewSummary))return null;
+  return {status:v.status,version:v.version,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt};
+}
 function parsePage(v:unknown):Page|null{
   if(!record(v)||typeof v.page!=="number"||typeof v.pageSize!=="number"||typeof v.hasMore!=="boolean"||!Array.isArray(v.items))return null;
   const items=v.items.map(parseAssignment);if(items.some(x=>x===null))return null;
@@ -81,9 +87,16 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
       if(response.status===409){setNotice("وضعیت درخواست تغییر کرده است؛ اطلاعات تازه دریافت شد.");await load();return;}
       if(response.status===401||response.status===403){setState("unauthorized");return;}
       if(!response.ok){setNotice("ثبت انجام نشد. ورودی‌ها و دسترسی درخواست را بررسی کن.");return;}
-      const parsed=parseAssignment(await response.json());
-      if(parsed){setAssignment(parsed);setNotice("تغییر ثبت شد.");}
-      else {setNotice("پاسخ سرور معتبر نبود.");}
+      const body:unknown=await response.json();
+      if(path==="response"){
+        const parsed=parseAssignment(body);
+        if(parsed){setAssignment(parsed);setNotice("تغییر ثبت شد.");}
+        else {setNotice("پاسخ سرور معتبر نبود.");}
+      }else{
+        const parsed=parseExecution(body);
+        if(parsed&&assignment){setAssignment({...assignment,execution:parsed});setNotice("تغییر ثبت شد.");}
+        else {setNotice("پاسخ سرور معتبر نبود.");}
+      }
     }catch{setNotice("ارتباط با سرویس برقرار نشد.");}
     finally{setBusy(false);}
   }
@@ -132,7 +145,7 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
         <button disabled={busy||!scheduleStart||!scheduleEnd||!scheduleSummary.trim()} onClick={()=>void schedule()}>ثبت زمان‌بندی</button>
       </section>}
       {assignment.execution&&["scheduled","changes_requested","in_progress"].includes(assignment.execution.status)&&<section className={styles.panel}>
-        <h2>ثبت پیشرفت یا تحویل گزارش متنی</h2>{assignment.execution.scheduleStart&&<p>شروع: {dateFa(assignment.execution.scheduleStart)} — پایان: {dateFa(assignment.execution.scheduleEnd??"")}</p>}
+        <h2>ثبت پیشرفت یا تحویل گزارش متنی</h2>{assignment.execution.scheduledStart&&<p>شروع: {dateFa(assignment.execution.scheduledStart)} — پایان: {dateFa(assignment.execution.scheduledEnd??"")}</p>}
         {assignment.execution.reviewSummary&&<p className={styles.summary}>بازخورد نگارین: {assignment.execution.reviewSummary}</p>}
         <label>گزارش<textarea maxLength={2000} value={progressSummary} onChange={e=>setProgressSummary(e.target.value)}/></label>
         <div className={styles.actions}>{assignment.execution.status!=="in_progress"&&<button disabled={busy||!progressSummary.trim()} onClick={()=>void progress("start")}>شروع اجرا</button>}
