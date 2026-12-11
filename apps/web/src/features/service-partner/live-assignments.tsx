@@ -32,7 +32,7 @@ function parseExecution(v:unknown):Execution|null{
   if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime()))return null;
   const nullable=(x:unknown)=>x===null||typeof x==="string";
   if(!nullable(v.scheduledStart)||!nullable(v.scheduledEnd)||!nullable(v.scheduleSummary)||!nullable(v.progressSummary)||!nullable(v.submissionSummary)||!nullable(v.reviewSummary))return null;
-  return {status:v.status,version:v.version,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt};
+  return {status:v.status as Status,version:v.version as number,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt as string};
 }
 function parsePage(v:unknown):Page|null{
   if(!record(v)||typeof v.page!=="number"||typeof v.pageSize!=="number"||typeof v.hasMore!=="boolean"||!Array.isArray(v.items))return null;
