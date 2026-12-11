@@ -24,7 +24,7 @@ function NativePlayer({ lease, onError }: { lease: VideoLease; onError: () => vo
   </View>;
 }
 
-export function StoryVideo({ story }: { story: PublicStory }) {
+export function StoryVideoPreview({ videoId, loadLease, disabled = false }: { videoId: string | null; loadLease: (signal: AbortSignal) => Promise<VideoLease>; disabled?: boolean }) {
   const [lease, setLease] = useState<VideoLease | null>(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
@@ -46,12 +46,15 @@ export function StoryVideo({ story }: { story: PublicStory }) {
     const timer = setTimeout(expire, remaining);
     return () => clearTimeout(timer);
   }, [lease]);
+  useEffect(() => {
+    if (disabled) { active.current?.abort(); active.current = null; setLoading(false); setLease(null); }
+  }, [disabled]);
   async function load() {
-    if (!story.videoId || active.current || AppState.currentState !== "active") return;
+    if (!videoId || disabled || active.current || AppState.currentState !== "active") return;
     const controller = new AbortController(); active.current = controller;
     setLoading(true); setLease(null); setNotice("");
     try {
-      const fresh = await readStoryVideo(story, __DEV__, controller.signal);
+      const fresh = await loadLease(controller.signal);
       if (!controller.signal.aborted && AppState.currentState === "active" && leaseRemaining(fresh) > 0) setLease(fresh);
     } catch {
       if (!controller.signal.aborted) setNotice("ویدیو در دسترس نیست یا دریافت آن انجام نشد.");
@@ -59,7 +62,7 @@ export function StoryVideo({ story }: { story: PublicStory }) {
       if (active.current === controller) { active.current = null; setLoading(false); }
     }
   }
-  if (!story.videoId) return null;
+  if (!videoId || disabled) return null;
   return <View style={s.card}>
     <Text style={s.title}>ویدیوی روایت</Text>
     {notice ? <Text accessibilityRole="alert" style={s.muted}>{notice}</Text> : null}
@@ -70,4 +73,8 @@ export function StoryVideo({ story }: { story: PublicStory }) {
     </> : <Action label={loading ? "در حال دریافت…" : "بارگیری ویدیو برای پخش"} disabled={loading} onPress={() => void load()} />}
     <Text style={s.muted}>پخش با انتخاب شما آغاز می‌شود. در پس‌زمینه یا پس از پایان اعتبار لینک، پخش متوقف می‌شود.</Text>
   </View>;
+}
+
+export function StoryVideo({ story }: { story: PublicStory }) {
+  return <StoryVideoPreview key={story.id + ":" + story.videoId} videoId={story.videoId ?? null} loadLease={signal => readStoryVideo(story, __DEV__, signal)} />;
 }
