@@ -3,7 +3,7 @@ vi.mock("../api/client", () => ({ apiJson: vi.fn(), getApiBaseUrl: vi.fn() }));
 vi.mock("expo-secure-store", () => ({ getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 import { apiJson, getApiBaseUrl } from "../api/client";
 import * as SecureStore from "expo-secure-store";
-import { changeOwnStory, changeOwnStoryImage, createOwnStory, maxStoryImageBytes, normalizeStoryText, parseOwnStories, readStoryWorkspace, storyImageUploadCommand, type OwnStory } from "./artist-stories";
+import { changeOwnStory, changeOwnStoryImage, changeOwnStoryVideo, maxStoryVideoBytes, readOwnStoryVideo, storyVideoUploadCommand, validStoryVideoAsset, createOwnStory, maxStoryImageBytes, normalizeStoryText, parseOwnStories, readStoryWorkspace, storyImageUploadCommand, type OwnStory } from "./artist-stories";
 const artistId = "00000000-0000-4000-8000-000000000001";
 const storyId = "00000000-0000-4000-8000-000000000002";
 const otherId = "00000000-0000-4000-8000-000000000003";
@@ -176,6 +176,69 @@ describe("native artist story authoring", () => {
     const controller = new AbortController(); controller.abort();
     await expect(changeOwnStoryImage("token", initial, { kind: "upload", base64: "aGVsbG8=" }, controller.signal)).rejects.toThrow();
     expect(apiJson).not.toHaveBeenCalled();
+  });
+  it("validates local video selection and exact bounded byte length", () => {
+    const asset = {type: "video", uri: "file:///data/cache/video.mp4", fileSize: 5, duration: 60000};
+    expect(validStoryVideoAsset(asset)).toBe(true);
+    for (const bad of [{...asset, type: "image"}, {...asset, uri: "https://example.test/a.mp4"},
+      {...asset, uri: "file:///data/a.mp4?x"}, {...asset, fileSize: 0}, {...asset, fileSize: maxStoryVideoBytes + 1}, {...asset, duration: 60001}]) expect(validStoryVideoAsset(bad)).toBe(false);
+    expect(storyVideoUploadCommand(initial, "aGVsbG8=", 5)).toEqual({version: 1, base64: "aGVsbG8="});
+    for (const size of [0, 4, 6, maxStoryVideoBytes + 1]) expect(storyVideoUploadCommand(initial, "aGVsbG8=", size)).toBeNull();
+    expect(storyVideoUploadCommand(initial, "A===", 1)).toBeNull();
+  });
+  it("uploads a video and confirms the unpublished story without changing image or product", async () => {
+    const before = {...live, imageId, relatedProductId: otherId};
+    const after = {...before, version: 3, published: false, publishedAt: null, videoId: otherId};
+    scopedResponses([before], after, [after]);
+    expect(await changeOwnStoryVideo("token", before, {kind: "upload", base64: "aGVsbG8=", byteLength: 5})).toEqual(after);
+    expect(vi.mocked(apiJson).mock.calls.filter(([, , options]) => options?.method === "POST"))
+      .toEqual([[root + "/" + storyId + "/video", "token", {method: "POST", body: JSON.stringify({version: 2, base64: "aGVsbG8="})}]]);
+  });
+  it("detaches a video with the exact revision and verifies independent readback", async () => {
+    const before = {...initial, videoId: otherId};
+    const after = {...before, version: 2, videoId: null};
+    scopedResponses([before], after, [after]);
+    expect(await changeOwnStoryVideo("token", before, {kind: "remove"})).toEqual(after);
+    expect(vi.mocked(apiJson).mock.calls.filter(([, , options]) => options?.method === "DELETE"))
+      .toEqual([[root + "/" + storyId + "/video", "token", {method: "DELETE", body: JSON.stringify({version: 1})}]]);
+  });
+  it("rejects stale story and invalid acknowledgement or contradictory readback", async () => {
+    const intent = {kind: "upload" as const, base64: "aGVsbG8=", byteLength: 5};
+    const after = {...initial, version: 2, videoId: otherId};
+    scopedResponses([live], [initial], {...after, imageId}, [initial], after, [{...after, version: 3}]);
+    await expect(changeOwnStoryVideo("token", initial, intent)).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+    await expect(changeOwnStoryVideo("token", initial, intent)).rejects.toThrow();
+    await expect(changeOwnStoryVideo("token", initial, intent)).rejects.toThrow();
+    expect(writes()).toHaveLength(2);
+  });
+  it("does not replay a video upload after ambiguous failure", async () => {
+    scopedResponses([initial], new Error("lost"));
+    await expect(changeOwnStoryVideo("token", initial, {kind: "upload", base64: "aGVsbG8=", byteLength: 5})).rejects.toThrow("lost");
+    expect(writes()).toHaveLength(1);
+  });
+  it("reads private video only through the verified owner route", async () => {
+    const before = {...initial, videoId: otherId};
+    const media = {id: otherId, width: 1280, height: 720, durationMs: 2000, byteLength: 100, contentType: "video/mp4", url: "https://storage.example.test/video?signature=test", expiresInSeconds: 300};
+    scopedResponses([before], media);
+    const started = Date.now();
+    const lease = await readOwnStoryVideo("token", before);
+    expect(lease.media).toEqual(media);
+    expect(lease.expiresAt).toBeGreaterThanOrEqual(started + 300000);
+    expect(vi.mocked(apiJson)).toHaveBeenLastCalledWith(root + "/" + storyId + "/videos/" + otherId, "token", {signal: undefined});
+    expect(writes()).toHaveLength(0);
+  });
+  it("rejects foreign role, stale snapshot, foreign media and aborted preview", async () => {
+    const before = {...initial, videoId: otherId};
+    identity(artistId, "customer");
+    await expect(readOwnStoryVideo("token", before)).rejects.toThrow();
+    scopedResponses([initial]);
+    await expect(readOwnStoryVideo("token", before)).rejects.toThrow();
+    scopedResponses([before], {id: imageId, width: 10, height: 10, durationMs: 1, byteLength: 10, contentType: "video/mp4", url: "https://storage.example.test/video", expiresInSeconds: 300});
+    await expect(readOwnStoryVideo("token", before)).rejects.toThrow();
+    const controller = new AbortController(); controller.abort();
+    await expect(readOwnStoryVideo("token", before, false, controller.signal)).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
   });
   it("does not dispatch on abort", async () => {
     const controller = new AbortController();

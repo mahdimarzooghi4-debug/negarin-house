@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { apiJson, getApiBaseUrl } from "../api/client";
 import { parseIdentityContext } from "../auth/identity";
+import { parseStoryVideoRead, leaseRemaining, type VideoLease } from "../customer/story-video";
 import { isUuid } from "../customer/commerce-types";
 import { readOwnProfile, type ArtistPublicProfile } from "./artist-public-profile";
 
@@ -166,5 +167,57 @@ export async function changeOwnStoryImage(token: string, previous: OwnStory, int
     const fresh = (await readOwnStories(token, artistId, signal)).find(item => item.id === current.id);
     if (!fresh || !sameStory(ack, fresh)) throw new Error("نتیجه تغییر تصویر روایت تأیید نشد.");
     return fresh;
+  });
+}
+
+
+export const maxStoryVideoBytes = 5 * 1024 * 1024;
+export type StoryVideoAsset = { type?: string | null; uri: string; fileSize?: number; duration?: number | null };
+export function validStoryVideoAsset(asset: StoryVideoAsset): boolean {
+  return asset.type === "video" && /^file:\/\/\/[^\u0000-\u0020?#]+$/u.test(asset.uri) &&
+    (asset.fileSize === undefined || (Number.isSafeInteger(asset.fileSize) && asset.fileSize > 0 && asset.fileSize <= maxStoryVideoBytes)) &&
+    (asset.duration == null || (Number.isFinite(asset.duration) && asset.duration > 0 && asset.duration <= 60000));
+}
+export function storyVideoUploadCommand(story: OwnStory, base64: string, byteLength: number): {version: number; base64: string} | null {
+  if (!Number.isSafeInteger(byteLength) || byteLength < 1 || byteLength > maxStoryVideoBytes ||
+      typeof base64 !== "string" || base64.length !== Math.ceil(byteLength / 3) * 4 ||
+      !storyImageUploadCommand(story, { type: "image", base64 })) return null;
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  if (base64.length / 4 * 3 - padding !== byteLength) return null;
+  return {version: story.version, base64};
+}
+export type StoryVideoIntent = {kind: "upload"; base64: string; byteLength: number} | {kind: "remove"};
+export async function changeOwnStoryVideo(token: string, previous: OwnStory, intent: StoryVideoIntent, signal?: AbortSignal): Promise<OwnStory> {
+  const artistId = previous.artistId;
+  if (!parseOwnStory(previous, artistId) || previous.version >= 2147483647 || signal?.aborted ||
+      (intent.kind === "remove" && !previous.videoId) ||
+      (intent.kind === "upload" && !storyVideoUploadCommand(previous, intent.base64, intent.byteLength))) throw new Error("ویدیوی روایت معتبر نیست.");
+  return locked(token, artistId, signal, async () => {
+    const current = (await readOwnStories(token, artistId, signal)).find(item => item.id === previous.id);
+    if (!current || !sameStory(current, previous) || signal?.aborted) throw new Error("روایت تغییر کرده است؛ ابتدا تازه‌سازی کنید.");
+    const ack = parseOwnStory(await apiJson(root + "/" + current.id + "/video", token, {
+      method: intent.kind === "upload" ? "POST" : "DELETE",
+      body: JSON.stringify(intent.kind === "upload" ? {version: current.version, base64: intent.base64} : {version: current.version})
+    }), artistId);
+    if (!ack || ack.id !== current.id || ack.version !== current.version + 1 || ack.createdAt !== current.createdAt ||
+        ack.title !== current.title || ack.body !== current.body || ack.published || ack.publishedAt !== null ||
+        ack.imageId !== current.imageId || ack.relatedProductId !== current.relatedProductId ||
+        (intent.kind === "upload" ? !ack.videoId || ack.videoId === current.videoId : ack.videoId !== null)) throw new Error("نتیجه تغییر ویدیو تأیید نشد.");
+    const fresh = (await readOwnStories(token, artistId, signal)).find(item => item.id === current.id);
+    if (!fresh || !sameStory(ack, fresh) || signal?.aborted) throw new Error("نتیجه تغییر ویدیو تأیید نشد.");
+    return fresh;
+  });
+}
+export async function readOwnStoryVideo(token: string, story: OwnStory, allowInsecureHttp = false, signal?: AbortSignal): Promise<VideoLease> {
+  if (!parseOwnStory(story, story.artistId) || !story.videoId || signal?.aborted) throw new Error("ویدیو معتبر نیست.");
+  return locked(token, story.artistId, signal, async () => {
+    const current = (await readOwnStories(token, story.artistId, signal)).find(item => item.id === story.id);
+    if (!current || !sameStory(current, story) || !current.videoId || signal?.aborted) throw new Error("روایت تغییر کرده است.");
+    const started = Date.now();
+    const media = parseStoryVideoRead(await apiJson(root + "/" + current.id + "/videos/" + current.videoId, token, {signal}), current.videoId, allowInsecureHttp);
+    if (!media || signal?.aborted) throw new Error("ویدیو در دسترس نیست.");
+    const lease = {media, expiresAt: started + media.expiresInSeconds * 1000};
+    if (!leaseRemaining(lease)) throw new Error("مهلت لینک ویدیو پایان یافته است.");
+    return lease;
   });
 }
