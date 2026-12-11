@@ -80,6 +80,31 @@ describe("Service assignment HTTP and PostgreSQL", () => {
   function uploadFile(u: User, id: string, payload: object) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/files`, headers: u.headers, payload }); }
   function readFile(u: User, id: string, fileId: string, audience = "service-partner/assignments") { return app.inject({ method: "GET", url: `/api/v1/${audience}/${id}/files/${fileId}`, headers: u.headers }); }
   function submitFiles(u: User, id: string, version: number, fileIds: string[]) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/execution`, headers: u.headers, payload: { version, action: "submit", summary: "نتیجه همراه فایل", fileIds } }); }
+  it("issues nonmutating Artist keys and recovers only exact own commands, including after deactivation", async () => {
+    const artist = await signIn(), other = await signIn(), customer = await signIn("customer"), staff = await signIn("staff", "services");
+    const service = await catalog(staff), root = "/api/v1/artist/service-requests";
+    const count = await db.serviceRequest.count({where:{artistUserId:artist.userId}});
+    const issue = await app.inject({method:"GET",url:root+"/request-key",headers:artist.headers});
+    expect(issue.statusCode).toBe(200);expect(issue.headers["cache-control"]).toBe("no-store");
+    expect(issue.json().idempotencyKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect((await app.inject({method:"GET",url:root+"/request-key",headers:customer.headers})).statusCode).toBe(403);
+    const command={idempotencyKey:issue.json().idempotencyKey,serviceId:service.id,description:"درخواست آزمایشی"};
+    const recover=(u:User,payload:object=command)=>app.inject({method:"POST",url:root+"/recovery",headers:u.headers,payload});
+    expect((await recover(artist)).json()).toEqual({status:"unresolved"});
+    expect(await db.serviceRequest.count({where:{artistUserId:artist.userId}})).toBe(count);
+    const created=await app.inject({method:"POST",url:root,headers:artist.headers,payload:command});
+    expect(created.statusCode).toBe(201);
+    const recovered=await recover(artist);
+    expect(recovered.statusCode).toBe(200);expect(recovered.headers["cache-control"]).toBe("no-store");
+    expect(recovered.json()).toEqual({status:"found",request:created.json()});
+    expect((await recover(other)).json()).toEqual({status:"unresolved"});
+    expect((await recover(customer)).statusCode).toBe(403);
+    expect((await recover(artist,{...command,description:"متفاوت"})).statusCode).toBe(409);
+    expect((await recover(artist,{...command,price:0})).statusCode).toBe(400);
+    expect((await app.inject({method:"POST",url:"/api/v1/admin/service-catalog/"+service.id+"/availability",headers:staff.headers,payload:{version:service.version,available:false}})).statusCode).toBe(201);
+    expect((await recover(artist)).json()).toEqual({status:"found",request:created.json()});
+    expect(await db.serviceRequest.count({where:{artistUserId:artist.userId}})).toBe(count+1);
+  });
   it("stores normalized private files and grants Artist access only after explicit submission", async () => {
     const s = await working();
     const uploaded = await uploadFile(s.partner, s.assignmentId, fileCommand(2)); expect(uploaded.statusCode).toBe(201);
