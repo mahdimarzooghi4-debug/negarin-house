@@ -26,9 +26,14 @@ The request uses the existing ServiceRequest aggregate and begins in `awaiting_a
 
 The public Artist response remains privacy-filtered. The service ID is shared across Artist, staff and assigned Partner operational views, while internal notes, staff actor identity and unrelated assignment details remain hidden.
 
-## Retry and concurrency
+## Retry, recovery and explicit abandonment
 
-Creator + idempotencyKey uniqueness and the PostgreSQL advisory transaction lock remain authoritative. The audit event stores the canonical Artist command (`serviceId` + description), not mutable catalog display data. Exact retries therefore return the same request even after the service is later deactivated; changed payload under the same key conflicts.
+Creator + idempotencyKey uniqueness and the PostgreSQL advisory transaction lock remain authoritative. The request event stores the canonical Artist command (`serviceId` + description), not mutable catalog display data. Exact retries therefore return the same request even after the service is later deactivated; changed payload under the same key conflicts.
+
+POST `/api/v1/artist/service-requests/recovery` remains a read-only recovery query: it returns a found request or `unresolved`. It never closes the key, since a create command could still be waiting to acquire the same lock.
+
+When the Artist chooses to close an unresolved key, POST `/api/v1/artist/service-requests/recovery/abandon` requires the same command plus `confirmAbandon: true`. Under the same per-Artist/key advisory lock, the API either returns the existing matching request or writes an immutable abandonment marker. A later create with that key is rejected; exact repeated abandonment is idempotent and a changed command conflicts. The Artist can then request a new key. This flow remains available when the catalog service was deactivated.
+
 
 ## Migration compatibility
 
