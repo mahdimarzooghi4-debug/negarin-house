@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Query, Req, UseGuards } from "@nestjs/common";
+import { Controller, Get, Header, Param, Query, Req, UseGuards } from "@nestjs/common";
 import { AuthorizationGuard, type AuthorizedRequest } from "./authorization.guard.js";
 import { parseArtistProductId } from "./artist-products.js";
 import { parseOrderPage } from "./customer-orders.js";
