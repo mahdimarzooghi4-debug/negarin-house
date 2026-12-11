@@ -90,6 +90,35 @@ describe("Service assignment HTTP and PostgreSQL", () => {
     const call=(u:User,path:string)=>app.inject({method:"GET",url:path,headers:u.headers});
     expect((await call(s.artist,root+"/summary")).statusCode).toBe(403);
     expect((await call(s.partner,root)).statusCode).toBe(403);
+    const monitoringPath=root+"/monitoring";
+    expect((await call(s.artist,monitoringPath)).statusCode).toBe(403);
+    expect((await call(s.partner,monitoringPath)).statusCode).toBe(403);
+    const monitor=await call(s.staff,monitoringPath);
+    expect(monitor.statusCode).toBe(200);
+    expect(monitor.headers["cache-control"]).toBe("no-store");
+    expect(monitor.json()).toMatchObject({
+      scope:"internal_processing",database:"ok",redis:"ok",
+      queue:{waiting:expect.any(Number),active:expect.any(Number),delayed:expect.any(Number),failed:expect.any(Number)},
+      events:{pending:expect.any(String),dead:expect.any(String),due:expect.any(String)}
+    });
+    expect(monitor.body).not.toContain(s.command.internalNote);
+    const originalRedisUrl=process.env.REDIS_URL;
+    const invalidRedisUrl="redis://monitor-test.invalid/not-a-database";
+    try{
+      process.env.REDIS_URL=invalidRedisUrl;
+      const unavailable=await call(s.staff,monitoringPath);
+      expect(unavailable.statusCode).toBe(200);
+      expect(unavailable.headers["cache-control"]).toBe("no-store");
+      expect(unavailable.json()).toMatchObject({
+        status:"degraded",database:"ok",redis:"unavailable",queue:null,
+        alerts:expect.arrayContaining([{code:"redis_unavailable",severity:"critical",source:"redis",observed:null,threshold:"available"}])
+      });
+      expect(unavailable.body).not.toContain(invalidRedisUrl);
+      expect(unavailable.body).not.toContain("invalid-service-redis-url");
+    }finally{
+      if(originalRedisUrl===undefined)delete process.env.REDIS_URL;
+      else process.env.REDIS_URL=originalRedisUrl;
+    }
     expect((await call(s.staff,root+"?state=unknown")).statusCode).toBe(400);
     const summary=await call(s.staff,root+"/summary");
     expect(summary.statusCode).toBe(200);
@@ -111,6 +140,12 @@ describe("Service assignment HTTP and PostgreSQL", () => {
     // Test-only failure preparation uses the same legal DB transition guard.
     for(let i=1;i<=5;i++)await db.$executeRawUnsafe('UPDATE "service_event_outbox" SET "attempts"=$2, "state"=CASE WHEN $2=5 THEN \'dead\' ELSE \'pending\' END, "lastFailure"=\'internal_consumer_failed\', "failedAt"=CASE WHEN $2=5 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "sourceEventId"=$1::uuid',id,i);
     const dead=await db.serviceEventOutbox.findUniqueOrThrow({where:{sourceEventId:id}});
+    const terminalMonitor=await call(s.staff,monitoringPath);
+    expect(terminalMonitor.statusCode).toBe(200);
+    expect(terminalMonitor.json()).toMatchObject({
+      status:"degraded",
+      alerts:expect.arrayContaining([expect.objectContaining({code:"service_event_dead_letters",severity:"critical",source:"postgresql"})])
+    });
     const exact={...command,failedAt:dead.failedAt!.toISOString()};
     await expect(db.$executeRawUnsafe('UPDATE "service_event_outbox" SET "state"=\'pending\', "attempts"=0,"generation"=1,"failedAt"=NULL,"lastFailure"=NULL WHERE "sourceEventId"=$1::uuid',id)).rejects.toThrow();
     expect((await send(operator,{...exact,generation:1})).statusCode).toBe(409);
