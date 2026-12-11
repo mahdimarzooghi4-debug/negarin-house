@@ -38,6 +38,7 @@ type ActivityItem = {
 };
 type ActivityPage = { page: number; pageSize: number; hasMore: boolean; items: ActivityItem[] };
 type Mode = "summary" | "activity";
+type Audience = "organization" | "artist" | "admin";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -95,7 +96,10 @@ function actionLabel(value: string): string {
   return labels[value]??"رویداد پشتیبانی";
 }
 
-export function SupportingOrganizationReportingLive({mode}:{mode:Mode}) {
+export function SupportingOrganizationReportingLive({mode,audience="organization"}:{mode:Mode;audience?:Audience}) {
+  const apiBase=audience==="organization"?"/api/supporting-organization":`/api/${audience}`;
+  const portalBase=audience==="organization"?"/supporting-organization":`/${audience}`;
+  const audienceLabel=audience==="organization"?"سازمان حامی":audience==="artist"?"هنرمند":"مدیر نگارین";
   const [summary,setSummary]=useState<Summary|null>(null);
   const [activity,setActivity]=useState<ActivityPage|null>(null);
   const [page,setPage]=useState(1);
@@ -104,7 +108,7 @@ export function SupportingOrganizationReportingLive({mode}:{mode:Mode}) {
   const load=useCallback(async()=>{
     setState("loading");
     try{
-      const url=mode==="summary"?"/api/supporting-organization/support-report":`/api/supporting-organization/support-activity?page=${page}&pageSize=20`;
+      const url=mode==="summary"?`${apiBase}/support-report`:`${apiBase}/support-activity?page=${page}&pageSize=20`;
       const response=await fetch(url,{cache:"no-store"});
       if(response.status===401||response.status===403){setState("unauthorized");return;}
       if(!response.ok){setState("error");return;}
@@ -121,23 +125,23 @@ export function SupportingOrganizationReportingLive({mode}:{mode:Mode}) {
         setState(parsed.items.length?"ready":"empty");
       }
     }catch{setState("error");}
-  },[mode,page,reload]);
+  },[mode,page,reload,apiBase]);
   useEffect(()=>{void load();},[load]);
   const totals=summary?.totals;
   return <main className={styles.page} dir="rtl" lang="fa-IR">
     <header className={styles.header}>
       <div>
-        <p className={styles.eyebrow}>خانه نگارین / سازمان حامی</p>
+        <p className={styles.eyebrow}>خانه نگارین / {audienceLabel}</p>
         <h1>{mode==="summary"?"گزارش فعالیت":"گزارش تفصیلی"}</h1>
         <p className={styles.description}>گزارش بر اساس دسترسی نشست فعلی از API دریافت می‌شود.</p>
       </div>
       <nav className={styles.nav} aria-label="گزارش‌ها">
-        <a aria-current={mode==="summary"?"page":undefined} href="/supporting-organization/activity-report">خلاصه</a>
-        <a aria-current={mode==="activity"?"page":undefined} href="/supporting-organization/activity-detail-report">سوابق تفصیلی</a>
+        <a aria-current={mode==="summary"?"page":undefined} href={`${portalBase}/${audience==="organization"?"activity-report":"support-report"}`}>خلاصه</a>
+        <a aria-current={mode==="activity"?"page":undefined} href={`${portalBase}/${audience==="organization"?"activity-detail-report":"support-activity"}`}>سوابق تفصیلی</a>
       </nav>
     </header>
     {state==="loading"&&<p className={styles.notice} role="status">در حال دریافت گزارش…</p>}
-    {state==="unauthorized"&&<section className={styles.notice} role="alert"><h2>دسترسی لازم است</h2><p>برای مشاهدهٔ گزارش باید با نشست معتبر سازمان حامی وارد شوید.</p></section>}
+    {state==="unauthorized"&&<section className={styles.notice} role="alert"><h2>دسترسی لازم است</h2><p>برای مشاهدهٔ گزارش باید با نشست معتبر {audienceLabel} وارد شوید.</p></section>}
     {state==="error"&&<section className={styles.notice} role="alert"><h2>گزارش دریافت نشد</h2><p>اتصال یا قالب پاسخ گزارش در دسترس نیست.</p><button onClick={()=>setReload(value=>value+1)}>تلاش دوباره</button></section>}
     {state==="empty"&&<p className={styles.notice}>هنوز گزارشی برای نمایش وجود ندارد.</p>}
     {mode==="summary"&&totals&&state==="ready"&&<div className={styles.content}>
