@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { executionInclude, executionView, initializeServiceExecution } from "./service-execution.js";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { canAccessStaffDomain, canReadServiceRequest, type AuthorizationContext } from "@negarin/authz";
@@ -67,6 +68,20 @@ export class ServiceAssignmentsService {
   async create(context: AuthorizationContext, input: ReturnType<typeof parseServiceCreate>, trace: string) {
     enforceDecision(canAccessStaffDomain(context, "services"));
     return this.createRequest(context, parseServiceCreate(input), trace, true);
+  }
+  issueArtistKey(context: AuthorizationContext) {
+    if (context.activeRole !== "artist") throw new ForbiddenException();
+    return { idempotencyKey: randomUUID() };
+  }
+  async recoverArtist(context: AuthorizationContext, input: ReturnType<typeof parseArtistServiceCreate>) {
+    if (context.activeRole !== "artist") throw new ForbiddenException();
+    const command = parseArtistServiceCreate(input);
+    return this.db.$transaction(async tx => {
+      const prior = await tx.serviceRequest.findUnique({ where: { createdByUserId_idempotencyKey: { createdByUserId: context.userId, idempotencyKey: command.idempotencyKey } }, include });
+      if (!prior) return { status: "unresolved" as const };
+      if (prior.artistUserId !== context.userId || !sameCommand(prior.events[0]?.command, command)) throw new ConflictException("idempotency-key-reused");
+      return { status: "found" as const, request: requestView(prior) };
+    }, { isolationLevel: "RepeatableRead" });
   }
   async createArtist(context: AuthorizationContext, input: ReturnType<typeof parseArtistServiceCreate>, trace: string) {
     if (context.activeRole !== "artist") throw new ForbiddenException();

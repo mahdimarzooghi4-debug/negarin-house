@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { actionLabels, executionLabels, readServicePage, readServiceRequest, requestLabels, type ServiceRequest } from "../domain/artist-services";
+import { actionLabels, executionLabels, readServicePage, readServiceRequest, requestLabels, type ServiceRequest, type CatalogItem } from "../domain/artist-services";
 import { formatPersianDate } from "../domain/artist-data";
+import { ServiceIntakePanel } from "./ServiceIntakePanel";
 
 type ListResult = Awaited<ReturnType<typeof readServicePage>>;
 function Button({label,disabled,onPress}:{label:string;disabled?:boolean;onPress:()=>void}) {
@@ -55,6 +56,7 @@ function RequestDetail({request}:{request:ServiceRequest}) {
   </>;
 }
 export function ArtistServicesScreen({token,artistId}:{token:string;artistId:string}) {
+  const [chosen,setChosen]=useState<CatalogItem|null>(null);
   const [kind,setKind]=useState<"catalog"|"requests">("catalog");
   const [page,setPage]=useState(1);
   const [selected,setSelected]=useState<string|null>(null);
@@ -72,12 +74,13 @@ export function ArtistServicesScreen({token,artistId}:{token:string;artistId:str
     }
     return ()=>controller.abort();
   },[token,artistId,kind,page,selected,retry]);
-  function navigate(next:"catalog"|"requests"){setResult(null);setDetail(null);setSelected(null);setKind(next);setPage(1);setRetry(v=>v+1);}
+  function navigate(next:"catalog"|"requests"){setChosen(null);setResult(null);setDetail(null);setSelected(null);setKind(next);setPage(1);setRetry(v=>v+1);}
   const loading=!error&&!result&&!detail;
   return <ScrollView contentContainerStyle={s.content}>
     <Text style={s.title}>خدمات هنرمند</Text>
     <Text style={s.text}>درخواست‌ها توسط نگارین به همکار خدمات تخصیص می‌یابند. این بخش وضعیت واقعی سرور را نمایش می‌دهد و خرید یا مصرف اعتبار انجام نمی‌دهد.</Text>
     <View style={s.row}><Button label="فهرست خدمات" onPress={()=>navigate("catalog")} /><Button label="درخواست‌های من" onPress={()=>navigate("requests")} /></View>
+    <ServiceIntakePanel key={artistId} token={token} artistId={artistId} item={chosen} onCancel={()=>setChosen(null)} onDone={id=>{setChosen(null);setResult(null);setDetail(null);setKind("requests");setPage(1);setSelected(id);setRetry(v=>v+1);}} />
     {selected ? <Button label="بازگشت به درخواست‌ها" onPress={()=>{setDetail(null);setSelected(null);}} /> : null}
     <Button label="تازه‌سازی" onPress={()=>setRetry(v=>v+1)} />
     {loading?<ActivityIndicator color="#07858f"/>:null}
@@ -86,10 +89,9 @@ export function ArtistServicesScreen({token,artistId}:{token:string;artistId:str
     {!selected&&result?.kind===kind&&result.data.page===page ? <>
       <Text style={s.label}>{kind==="catalog"?"خدمات در دسترس":"درخواست‌های ثبت‌شده"} — صفحه {page}</Text>
       {result.data.items.length===0?<Text style={s.text}>در این صفحه موردی ثبت نشده است.</Text>:null}
-      {result.kind==="catalog"?result.data.items.map(item=><View key={item.id} style={s.card}><Text style={s.label}>{item.title}</Text><Text style={s.text}>{item.description}</Text></View>):result.data.items.map(item=><Pressable accessibilityRole="button" key={item.id} style={s.card} onPress={()=>{setDetail(null);setSelected(item.id);}}><Text style={s.label}>{item.title}</Text><Text style={s.text}>{requestLabels[item.status]}</Text>{item.assignment?.execution?<Text style={s.text}>اجرا: {executionLabels[item.assignment.execution.status]}</Text>:null}<Text style={s.text}>{formatPersianDate(item.createdAt)}</Text><Text style={s.label}>مشاهده جزئیات</Text></Pressable>)}
+      {result.kind==="catalog"?result.data.items.map(item=><View key={item.id} style={s.card}><Text style={s.label}>{item.title}</Text><Text style={s.text}>{item.description}</Text><Button label="انتخاب خدمت برای درخواست" onPress={()=>setChosen(item)}/></View>):result.data.items.map(item=><Pressable accessibilityRole="button" key={item.id} style={s.card} onPress={()=>{setDetail(null);setSelected(item.id);}}><Text style={s.label}>{item.title}</Text><Text style={s.text}>{requestLabels[item.status]}</Text>{item.assignment?.execution?<Text style={s.text}>اجرا: {executionLabels[item.assignment.execution.status]}</Text>:null}<Text style={s.text}>{formatPersianDate(item.createdAt)}</Text><Text style={s.label}>مشاهده جزئیات</Text></Pressable>)}
       <View style={s.row}><Button label="صفحه قبل" disabled={page<=1} onPress={()=>{setResult(null);setPage(v=>v-1);}}/><Button label="صفحه بعد" disabled={!result.data.hasMore||page>=1000} onPress={()=>{setResult(null);setPage(v=>v+1);}}/></View>
     </>:null}
-    {kind==="catalog"&&!selected?<Text style={s.text}>ثبت درخواست جدید در مرحله بعد، با کنترل بازیابی و جلوگیری از ثبت تکراری متصل می‌شود.</Text>:null}
   </ScrollView>;
 }
 const s=StyleSheet.create({
