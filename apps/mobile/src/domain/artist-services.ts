@@ -94,3 +94,31 @@ export async function readServicePage(token:string,artistId:string,kind:"catalog
 export async function readServiceRequest(token:string,artistId:string,id:string,signal?:AbortSignal){
   requireValue(isUuid(id));await owner(token,artistId,signal);const result=parseServiceRequest(await apiJson(root+"/service-requests/"+id,token,{signal}));requireValue(result.id===id&&!signal?.aborted);return result;
 }
+
+export type DeliverableLease = {file:Deliverable;url:string;expiresAt:number};
+function sameFile(a:Deliverable,b:Deliverable):boolean{
+  return a.id===b.id&&a.label===b.label&&a.contentType===b.contentType&&a.byteLength===b.byteLength&&a.sha256===b.sha256&&a.uploadedExecutionVersion===b.uploadedExecutionVersion&&a.createdAt===b.createdAt;
+}
+export function parseDeliverableLease(value:unknown,expected:Deliverable,started:number,allowHttp=false):DeliverableLease{
+  const x=record(value,["id","label","contentType","byteLength","sha256","uploadedExecutionVersion","createdAt","url","expiresInSeconds"]);
+  const {url,expiresInSeconds,...metadata}=x;
+  const parsed=file(metadata);
+  requireValue(sameFile(parsed,expected)&&expiresInSeconds===300&&Number.isFinite(started)&&
+    parsed.byteLength<=(parsed.contentType==="image/webp"?5*1024*1024:1024*1024)&&
+    typeof url==="string"&&url===url.trim()&&!/[\u0000-\u0020\u007f]/u.test(url));
+  const parsedUrl=new URL(url);
+  requireValue(parsedUrl.hostname&&!parsedUrl.username&&!parsedUrl.password&&!parsedUrl.hash&&
+    (parsedUrl.protocol==="https:"||(allowHttp&&parsedUrl.protocol==="http:")));
+  return {file:parsed,url,expiresAt:started+300000};
+}
+export async function readDeliverableLease(token:string,artistId:string,requestId:string,assignmentId:string,expected:Deliverable,allowHttp=false,signal?:AbortSignal):Promise<DeliverableLease>{
+  requireValue(isUuid(assignmentId)&&isUuid(expected.id));
+  const current=await readServiceRequest(token,artistId,requestId,signal);
+  const a=current.assignment;
+  requireValue(a?.id===assignmentId&&a.execution&&a.execution.files.some(f=>sameFile(f,expected))&&
+    a.execution.history.some(e=>e.toStatus==="submitted"&&e.fileIds.includes(expected.id))&&!signal?.aborted);
+  const started=Date.now();
+  const lease=parseDeliverableLease(await apiJson(root+"/service-assignments/"+assignmentId+"/files/"+expected.id,token,{signal}),expected,started,allowHttp);
+  requireValue(!signal?.aborted&&Date.now()<lease.expiresAt);
+  return lease;
+}
