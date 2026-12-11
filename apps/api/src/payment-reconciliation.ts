@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { canAccessStaffDomain, type AuthorizationContext } from "@negarin/authz";
 import { enforceDecision } from "./authorization.guard.js";
 import { PrismaService } from "./prisma.service.js";
@@ -6,6 +6,28 @@ import { PrismaService } from "./prisma.service.js";
 @Injectable()
 export class PaymentReconciliationService {
   constructor(private readonly db:PrismaService) {}
+
+  async history(context:AuthorizationContext,attemptId:string,page:number,pageSize:number) {
+    enforceDecision(canAccessStaffDomain(context,"finance"));
+    const attempt=await this.db.paymentAttempt.findFirst({
+      where:{id:attemptId,status:"reconciliation_required"},
+      select:{id:true}
+    });
+    if(!attempt)throw new NotFoundException();
+    const rows=await this.db.paymentEvent.findMany({
+      where:{attemptId},
+      orderBy:[{version:"asc"},{createdAt:"asc"}],
+      skip:(page-1)*pageSize,
+      take:pageSize+1,
+      select:{version:true,status:true,reason:true,createdAt:true}
+    });
+    return {
+      attemptId:attempt.id,page,pageSize,hasMore:rows.length>pageSize,
+      items:rows.slice(0,pageSize).map(event=>({
+        version:event.version,status:event.status,reason:event.reason,createdAt:event.createdAt.toISOString()
+      }))
+    };
+  }
 
   async list(context:AuthorizationContext,page:number,pageSize:number) {
     enforceDecision(canAccessStaffDomain(context,"finance"));
