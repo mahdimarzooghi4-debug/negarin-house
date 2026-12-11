@@ -80,6 +80,20 @@ describe("Service assignment HTTP and PostgreSQL", () => {
   function uploadFile(u: User, id: string, payload: object) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/files`, headers: u.headers, payload }); }
   function readFile(u: User, id: string, fileId: string, audience = "service-partner/assignments") { return app.inject({ method: "GET", url: `/api/v1/${audience}/${id}/files/${fileId}`, headers: u.headers }); }
   function submitFiles(u: User, id: string, version: number, fileIds: string[]) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/execution`, headers: u.headers, payload: { version, action: "submit", summary: "نتیجه همراه فایل", fileIds } }); }
+  it("atomically enqueues real service creation and assignment exactly once on replay", async () => {
+    const s = await setup();
+    const rows = () => db.serviceEventOutbox.findMany({where:{source:{requestId:s.id}},include:{source:true},orderBy:{source:{version:"asc"}}});
+    expect((await rows()).map(r=>[r.source.action,r.state])).toEqual([["created","pending"]]);
+    const createdAgain=await app.inject({method:"POST",url:"/api/v1/admin/service-requests",headers:s.staff.headers,payload:s.command});
+    expect(createdAgain.statusCode).toBe(201);
+    expect(createdAgain.json().id).toBe(s.id);
+    expect((await rows()).length).toBe(1);
+    const assigned=await assign(s);
+    expect(assigned.statusCode).toBe(201);
+    expect((await rows()).map(r=>[r.source.version,r.source.action])).toEqual([[0,"created"],[1,"assigned"]]);
+    expect((await assign(s)).statusCode).toBe(201);
+    expect((await rows()).length).toBe(2);
+  });
   it("issues nonmutating Artist keys and recovers only exact own commands, including after deactivation", async () => {
     const artist = await signIn(), other = await signIn(), customer = await signIn("customer"), staff = await signIn("staff", "services");
     const service = await catalog(staff), root = "/api/v1/artist/service-requests";
