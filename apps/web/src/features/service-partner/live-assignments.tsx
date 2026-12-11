@@ -158,7 +158,7 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
     }catch{setNotice("پاسخ بارگذاری دریافت نشد؛ با همان فایل دوباره تلاش کن.");}
     finally{setBusy(false);}
   }
-\n  return <main className={styles.page} dir="rtl" lang="fa-IR">
+  return <main className={styles.page} dir="rtl" lang="fa-IR">
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>خانه نگارین / همکار خدمات</p><h1>{mode==="list"?"درخواست‌های تخصیص‌یافته":mode==="execution"?"برنامه و اجرای خدمت":"جزئیات درخواست"}</h1>
       <p className={styles.description}>فقط اطلاعات و دستورهای مجاز برای تخصیص همین سازمان و کاربر نمایش داده می‌شود.</p></div>
