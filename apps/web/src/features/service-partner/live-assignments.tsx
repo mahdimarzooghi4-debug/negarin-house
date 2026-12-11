@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./live-assignments.module.css";
 
 type Status="assigned"|"accepted"|"declined"|"scheduled"|"in_progress"|"submitted"|"changes_requested"|"completed";
-type Execution={status:Status;version:number;scheduledStart:string|null;scheduledEnd:string|null;scheduleSummary:string|null;progressSummary:string|null;submissionSummary:string|null;reviewSummary:string|null;updatedAt:string};
+type Execution={status:Status;version:number;scheduledStart:string|null;scheduledEnd:string|null;scheduleSummary:string|null;progressSummary:string|null;submissionSummary:string|null;reviewSummary:string|null;updatedAt:string;files:UploadedFile[]};
 type Assignment={id:string;requestId:string;serviceId:string|null;title:string;description:string;commandVersion:number;status:Status;responseSummary:string|null;assignedAt:string;execution:Execution|null};
 type Page={page:number;pageSize:number;hasMore:boolean;items:Assignment[]};
 type UploadedFile={id:string;label:string;contentType:string;byteLength:number;sha256:string;uploadedExecutionVersion:number;createdAt:string};
@@ -19,21 +19,23 @@ function parseAssignment(v:unknown):Assignment|null{
   let execution:Execution|null=null;
   if(v.execution!==null){
     if(!record(v.execution)||!status(v.execution.status)||typeof v.execution.version!=="number"||!Number.isSafeInteger(v.execution.version)||
-      typeof v.execution.updatedAt!=="string"||!Number.isFinite(new Date(v.execution.updatedAt).getTime()))return null;
+      typeof v.execution.updatedAt!=="string"||!Number.isFinite(new Date(v.execution.updatedAt).getTime())||!Array.isArray(v.execution.files))return null;
     const e=v.execution;
+    const files=e.files.map(parseUploadedFile);if(files.some(file=>file===null))return null;
     const nullable=(x:unknown)=>x===null||typeof x==="string";
     if(!nullable(e.scheduledStart)||!nullable(e.scheduledEnd)||!nullable(e.scheduleSummary)||!nullable(e.progressSummary)||!nullable(e.submissionSummary)||!nullable(e.reviewSummary))return null;
-    execution={status:e.status as Status,version:e.version as number,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt as string};
+    execution={status:e.status as Status,version:e.version as number,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt as string,files:files as UploadedFile[]};
   }
   if(v.serviceId!==null&&typeof v.serviceId!=="string")return null;
   if(v.responseSummary!==null&&typeof v.responseSummary!=="string")return null;
   return {id:v.id,requestId:v.requestId,serviceId:v.serviceId as string|null,title:v.title,description:v.description,commandVersion:v.commandVersion,status:v.status,responseSummary:v.responseSummary as string|null,assignedAt:v.assignedAt,execution};
 }
 function parseExecution(v:unknown):Execution|null{
-  if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime()))return null;
+  if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime())||!Array.isArray(v.files))return null;
   const nullable=(x:unknown)=>x===null||typeof x==="string";
   if(!nullable(v.scheduledStart)||!nullable(v.scheduledEnd)||!nullable(v.scheduleSummary)||!nullable(v.progressSummary)||!nullable(v.submissionSummary)||!nullable(v.reviewSummary))return null;
-  return {status:v.status as Status,version:v.version as number,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt as string};
+  const files=v.files.map(parseUploadedFile);if(files.some(file=>file===null))return null;
+  return {status:v.status as Status,version:v.version as number,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt as string,files:files as UploadedFile[]};
 }
 function parsePage(v:unknown):Page|null{
   if(!record(v)||typeof v.page!=="number"||typeof v.pageSize!=="number"||typeof v.hasMore!=="boolean"||!Array.isArray(v.items))return null;
@@ -87,7 +89,7 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
         setItems(parsed.items);setHasMore(parsed.hasMore);setState(parsed.items.length?"ready":"empty");
       }else{
         const parsed=parseAssignment(body);if(!parsed){setState("error");return;}
-        setAssignment(parsed);setState("ready");
+        setAssignment(parsed);if(parsed.execution)setUploadedFiles(parsed.execution.files);setState("ready");
       }
     }catch{setState("error");}
   },[mode,id,page,reload]);
@@ -108,7 +110,7 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
         else {setNotice("پاسخ سرور معتبر نبود.");}
       }else{
         const parsed=parseExecution(responseBody);
-        if(parsed&&assignment){setAssignment({...assignment,execution:parsed});if(payload.action==="submit")setUploadedFiles([]);setNotice("تغییر ثبت شد.");}
+        if(parsed&&assignment){setAssignment({...assignment,execution:parsed});setUploadedFiles(parsed.files);setNotice("تغییر ثبت شد.");}
         else {setNotice("پاسخ سرور معتبر نبود.");}
       }
     }catch{setNotice("ارتباط با سرویس برقرار نشد.");}
