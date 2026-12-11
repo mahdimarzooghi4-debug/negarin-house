@@ -48,7 +48,7 @@ export default async function LocalizedPortalPage({
   if(portal==="artist" && ["storefront-editor","stories","story-new","story-editor"].includes(locale)) return <ArtistAuthorLive key={locale+String(query.id??"")} screen={locale} id={parseRequiredUuidQuery(query.id)??""}/>;
   if(portal==="artist" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="artist" mode={locale==="support-report"?"summary":"activity"} />;
   if(portal==="artist" && ["support-relationships","support-allocations"].includes(locale)) return <ArtistSupportLedgerLive mode={locale==="support-relationships"?"relationships":"allocations"} id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
-  if(portal==="admin && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="admin" mode={locale==="support-report"?"summary":"activity"} />;
+  if(portal==="admin" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="admin" mode={locale==="support-report"?"summary":"activity"} />;
 
   if (portal === "customer" && locale === "artist-store") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerArtistStoreLive key={id} id={id}/>;}
   if (portal === "customer" && locale === "story-viewer") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerStoryViewerLive key={id} id={id}/>;}
