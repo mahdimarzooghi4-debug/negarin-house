@@ -9,11 +9,12 @@ Adds `GET /api/v1/admin/service-event-outbox/monitoring`, guarded by the same au
 Alert signals are stable and suitable for an external poller:
 - `service_event_dead_letters`: critical when any PostgreSQL outbox row is terminal.
 - `redis_unavailable`: critical when the bounded queue inspection cannot connect.
+- `service_event_worker_missing`: critical when Redis is reachable but no connected Worker is registered for the service-event queue.
 - `queue_failed_jobs`: warning when BullMQ reports failed queue jobs.
 - `service_event_backlog_overdue`: critical when the oldest due PostgreSQL event is at least 120 seconds overdue.
 
-The two-minute due-event threshold is a technical default; it should be confirmed against Stage processing latency before production alert routing. A critical signal makes the endpoint status `degraded`; no alert signal means the measured dependencies and backlog are within these checks.
+The two-minute due-event threshold is a technical default; it should be confirmed against Stage processing latency before production alert routing. Any active alert makes the endpoint status `degraded`; no alert signal means the measured dependencies and backlog are within these checks.
 
 ## Scope and remaining operations
 
-The endpoint reports database and Redis reachability plus outbox/queue pressure. It does not claim that a worker is alive, that events reached an external recipient, or that Stage/Production infrastructure has passed an outage drill. The response is a read-only signal source; no alert destination, secret, notification provider, or automated remediation is configured. Worker heartbeat, external alert delivery, destination ownership and Stage outage/recovery verification remain the next operational gates. No migration, UI change, automatic replay, merge or deployment.
+The endpoint reports database and Redis reachability, connected Worker clients, and outbox/queue pressure. Worker presence is based on Redis client registration and is not proof of successful event processing. It does not claim that events reached an external recipient, or that Stage/Production infrastructure has passed an outage drill. The response is a read-only signal source; no alert destination, secret, notification provider, or automated remediation is configured. External alert delivery, destination ownership and Stage outage/recovery verification remain the next operational gates. No migration, UI change, automatic replay, merge or deployment.

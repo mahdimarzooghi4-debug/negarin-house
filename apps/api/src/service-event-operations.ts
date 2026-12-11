@@ -55,19 +55,22 @@ export class ServiceEventOperationsService{
     const due=BigInt(events.due);
     if(dead>0n)alerts.push({code:"service_event_dead_letters",severity:"critical",source:"postgresql",observed:events.dead,threshold:"0"});
     if(!broker.available)alerts.push({code:"redis_unavailable",severity:"critical",source:"redis",observed:null,threshold:"available"});
-    else if(broker.counts!.failed>0)alerts.push({code:"queue_failed_jobs",severity:"warning",source:"bullmq",observed:String(broker.counts!.failed),threshold:"0"});
+    else {
+      if(broker.workers===0)alerts.push({code:"service_event_worker_missing",severity:"critical",source:"bullmq",observed:"0",threshold:">0"});
+      if(broker.counts!.failed>0)alerts.push({code:"queue_failed_jobs",severity:"warning",source:"bullmq",observed:String(broker.counts!.failed),threshold:"0"});
+    }
     let overdueSeconds:number|null=null;
     if(due>0n&&events.oldestDueAt){
       overdueSeconds=Math.max(0,Math.floor((Date.parse(events.asOf)-Date.parse(events.oldestDueAt))/1000));
       if(overdueSeconds>=120)alerts.push({code:"service_event_backlog_overdue",severity:"critical",source:"postgresql",observed:String(overdueSeconds),threshold:"120"});
     }
     return {
-      status:alerts.some(x=>x.severity==="critical")?"degraded":"healthy",
+      status:alerts.length>0?"degraded":"healthy",
       asOf:events.asOf,
       scope:"internal_processing",
       database:"ok",
       redis:broker.available?"ok":"unavailable",
-      queue:broker.available?broker.counts:null,
+      queue:broker.available?{workers:broker.workers,...broker.counts}:null,
       events:{pending:events.pending,due:events.due,processed:events.processed,dead:events.dead,oldestDueAt:events.oldestDueAt,overdueSeconds},
       alerts
     };
