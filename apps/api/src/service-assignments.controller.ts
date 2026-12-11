@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AuthorizationGuard, type AuthorizedRequest } from "./authorization.guard.js";
 import { parseArtistProductId } from "./artist-products.js";
 import { parseOrderPage } from "./customer-orders.js";
@@ -30,6 +30,10 @@ export class ArtistServiceRequestsController {
   @Post()
   @Header("Cache-Control", "no-store")
   create(@Req() r: Request, @Body() body: unknown) { return this.services.createArtist(r.authorizationContext!, parseArtistServiceCreate(body), r.id); }
+  @Get("request-key") @Header("Cache-Control", "no-store")
+  key(@Req() r: Request) { return this.services.issueArtistKey(r.authorizationContext!); }
+  @Post("recovery") @HttpCode(200) @Header("Cache-Control", "no-store")
+  recover(@Req() r: Request, @Body() body: unknown) { return this.services.recoverArtist(r.authorizationContext!, parseArtistServiceCreate(body)); }
   @Get()
   @Header("Cache-Control", "no-store")
   list(@Req() r: Request, @Query() query: Record<string, unknown>) {
