@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { executionInclude, executionView, initializeServiceExecution } from "./service-execution.js";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { canAccessStaffDomain, canReadServiceRequest, type AuthorizationContext } from "@negarin/authz";
@@ -23,6 +24,11 @@ export function parseServiceCreate(body: unknown) {
 export function parseArtistServiceCreate(body: unknown) {
   const b = object(body, ["idempotencyKey", "serviceId", "description"]);
   return { idempotencyKey: parseArtistProductId(b.idempotencyKey as string), serviceId: parseArtistProductId(b.serviceId as string), description: text(b.description, 2000) };
+}
+export function parseArtistServiceAbandon(body: unknown) {
+  const b = object(body, ["idempotencyKey", "serviceId", "description", "confirmAbandon"]);
+  if (b.confirmAbandon !== true) throw new BadRequestException();
+  return { command: parseArtistServiceCreate({ idempotencyKey: b.idempotencyKey, serviceId: b.serviceId, description: b.description }), confirmAbandon: true as const };
 }
 type ServiceCreateCommand = ReturnType<typeof parseServiceCreate>;
 export function parseServiceAssign(body: unknown) {
@@ -68,6 +74,42 @@ export class ServiceAssignmentsService {
     enforceDecision(canAccessStaffDomain(context, "services"));
     return this.createRequest(context, parseServiceCreate(input), trace, true);
   }
+  issueArtistKey(context: AuthorizationContext) {
+    if (context.activeRole !== "artist") throw new ForbiddenException();
+    return { idempotencyKey: randomUUID() };
+  }
+  async recoverArtist(context: AuthorizationContext, input: ReturnType<typeof parseArtistServiceCreate>) {
+    if (context.activeRole !== "artist") throw new ForbiddenException();
+    const command = parseArtistServiceCreate(input);
+    return this.db.$transaction(async tx => {
+      const prior = await tx.serviceRequest.findUnique({ where: { createdByUserId_idempotencyKey: { createdByUserId: context.userId, idempotencyKey: command.idempotencyKey } }, include });
+      if (!prior) return { status: "unresolved" as const };
+      if (prior.artistUserId !== context.userId || !sameCommand(prior.events[0]?.command, command)) throw new ConflictException("idempotency-key-reused");
+      return { status: "found" as const, request: requestView(prior) };
+    }, { isolationLevel: "RepeatableRead" });
+  }
+  async abandonArtist(context: AuthorizationContext, input: ReturnType<typeof parseArtistServiceAbandon>, trace: string) {
+    if (context.activeRole !== "artist" || input.confirmAbandon !== true) throw new ForbiddenException();
+    const command = input.command;
+    return this.db.$transaction(async tx => {
+      await tx.$queryRawUnsafe('SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended($1, 0))', "service-create:" + context.userId + ":" + command.idempotencyKey);
+      const prior = await tx.serviceRequest.findUnique({ where: { createdByUserId_idempotencyKey: { createdByUserId: context.userId, idempotencyKey: command.idempotencyKey } }, include });
+      if (prior) {
+        if (prior.artistUserId !== context.userId || !sameCommand(prior.events[0]?.command, command)) throw new ConflictException("idempotency-key-reused");
+        return { status: "found" as const, request: requestView(prior) };
+      }
+      const key = { createdByUserId_idempotencyKey: { createdByUserId: context.userId, idempotencyKey: command.idempotencyKey } };
+      const abandoned = await tx.serviceRequestAbandonedCommand.findUnique({ where: key });
+      if (abandoned) {
+        if (!sameCommand(abandoned.command, command)) throw new ConflictException("idempotency-key-reused");
+        return { status: "abandoned" as const };
+      }
+      await tx.serviceRequestAbandonedCommand.create({ data: {
+        createdByUserId: context.userId, idempotencyKey: command.idempotencyKey, command, requestTraceId: trace
+      } });
+      return { status: "abandoned" as const };
+    });
+  }
   async createArtist(context: AuthorizationContext, input: ReturnType<typeof parseArtistServiceCreate>, trace: string) {
     if (context.activeRole !== "artist") throw new ForbiddenException();
     const command = parseArtistServiceCreate(input);
@@ -77,6 +119,9 @@ export class ServiceAssignmentsService {
       if (prior) {
         if (!sameCommand(prior.events[0]?.command, command)) throw new ConflictException("idempotency-key-reused");
         return requestView(prior);
+      }
+      if (await tx.serviceRequestAbandonedCommand.findUnique({ where: { createdByUserId_idempotencyKey: { createdByUserId: context.userId, idempotencyKey: command.idempotencyKey } } })) {
+        throw new ConflictException("service-request-key-abandoned");
       }
       const services = await tx.$queryRawUnsafe<Array<{ id: string; title: string; isActive: boolean }>>(
         'SELECT "id", "title", "isActive" FROM "service_catalog_items" WHERE "id" = $1::uuid FOR SHARE', command.serviceId
@@ -98,6 +143,9 @@ export class ServiceAssignmentsService {
       if (prior) {
         if (!sameCommand(prior.events[0]?.command, command)) throw new ConflictException("idempotency-key-reused");
         return requestView(prior, staff);
+      }
+      if (await tx.serviceRequestAbandonedCommand.findUnique({ where: { createdByUserId_idempotencyKey: { createdByUserId: context.userId, idempotencyKey: command.idempotencyKey } } })) {
+        throw new ConflictException("service-request-key-abandoned");
       }
       if (staff && !await tx.roleGrant.findFirst({ where: { userId: command.artistUserId, role: "artist", revokedAt: null } })) throw new NotFoundException();
       const r = await tx.serviceRequest.create({ data: { ...command, createdByUserId: context.userId } });

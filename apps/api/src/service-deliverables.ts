@@ -89,7 +89,15 @@ export class ServiceDeliverablesService {
     if (audience === "artist" && !await this.db.serviceExecutionEvent.findFirst({ where: { assignmentId, toStatus: "submitted", fileIds: { has: fileId } } })) throw new NotFoundException();
     const file = await this.db.serviceDeliverableFile.findFirst({ where: { id: fileId, assignmentId } });
     if (!file) throw new NotFoundException();
-    try { return { ...deliverableFileView(file), url: await this.storage.store.createReadUrl(file.objectKey), expiresInSeconds: 300 }; }
-    catch { throw new ServiceUnavailableException("service-file-storage-unavailable"); }
+    try {
+      const bytes = await this.storage.store.getObjectBytes(file.objectKey);
+      if (bytes.byteLength !== file.byteLength || hash(Buffer.from(bytes)) !== file.sha256) {
+        throw new ServiceUnavailableException("service-file-integrity-check-failed");
+      }
+      return { ...deliverableFileView(file), url: await this.storage.store.createReadUrl(file.objectKey), expiresInSeconds: 300 };
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException && error.message === "service-file-integrity-check-failed") throw error;
+      throw new ServiceUnavailableException("service-file-storage-unavailable");
+    }
   }
 }

@@ -46,8 +46,10 @@ model IdentityUser {
   financialActors FinancialEvent[] @relation("FinancialActor")
   serviceRequests ServiceRequest[] @relation("ServiceArtist")
   createdServiceRequests ServiceRequest[] @relation("ServiceCreator")
+  abandonedServiceRequestKeys ServiceRequestAbandonedCommand[] @relation("ServiceRequestAbandonedCreator")
   serviceAssignments ServiceAssignment[]
   serviceEvents ServiceRequestEvent[]
+  serviceEventRedrives ServiceEventRedrive[]
   serviceExecutionEvents ServiceExecutionEvent[]
   serviceDeliverableFiles ServiceDeliverableFile[]
   createdServiceCatalogItems ServiceCatalogItem[] @relation("ServiceCatalogCreator")
@@ -319,6 +321,19 @@ model ServiceRequest {
   @@map("service_requests")
 }
 
+model ServiceRequestAbandonedCommand {
+  id String @id @default(uuid()) @db.Uuid
+  createdByUserId String @db.Uuid
+  creator IdentityUser @relation("ServiceRequestAbandonedCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  idempotencyKey String @db.Uuid
+  command Json
+  requestTraceId String
+  createdAt DateTime @default(now())
+  @@unique([createdByUserId, idempotencyKey], map: "service_request_abandoned_creator_idem_key")
+  @@index([createdAt, id])
+  @@map("service_request_abandoned_commands")
+}
+
 model ServiceAssignment {
   id String @id @default(uuid()) @db.Uuid
   requestId String @db.Uuid
@@ -418,6 +433,7 @@ model ServiceRequestEvent {
   requestTraceId String
   createdAt DateTime @default(now())
   @@unique([requestId, version])
+  outbox ServiceEventOutbox?
   @@map("service_request_events")
 }
 
@@ -1036,4 +1052,47 @@ model ArtistStoryVideo {
  byteLength Int
  @@index([storyId])
  @@map("artist_story_videos")
+}
+
+
+model ServiceEventOutbox {
+  sourceEventId String @id @db.Uuid
+  source ServiceRequestEvent @relation(fields: [sourceEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  state String @default("pending")
+  generation Int @default(0)
+  attempts Int @default(0)
+  availableAt DateTime @default(now())
+  processedAt DateTime?
+  failedAt DateTime?
+  lastFailure String?
+  receipt ServiceEventReceipt?
+  redrives ServiceEventRedrive[]
+  @@index([state, availableAt, sourceEventId])
+  @@map("service_event_outbox")
+}
+
+model ServiceEventReceipt {
+  sourceEventId String @id @db.Uuid
+  outbox ServiceEventOutbox @relation(fields: [sourceEventId], references: [sourceEventId], onDelete: Restrict, onUpdate: Restrict)
+  consumer String @default("service_event_v1")
+  processedAt DateTime @default(now())
+  @@map("service_event_receipts")
+}
+
+model ServiceEventRedrive {
+  id String @id @default(uuid()) @db.Uuid
+  sourceEventId String @db.Uuid
+  outbox ServiceEventOutbox @relation(fields: [sourceEventId], references: [sourceEventId], onDelete: Restrict, onUpdate: Restrict)
+  generation Int
+  idempotencyKey String @db.Uuid
+  actorUserId String @db.Uuid
+  actor IdentityUser @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  reason String
+  priorFailedAt DateTime
+  priorAttempts Int
+  priorFailure String
+  createdAt DateTime @default(now())
+  @@unique([sourceEventId, generation])
+  @@unique([sourceEventId, idempotencyKey])
+  @@map("service_event_redrives")
 }
