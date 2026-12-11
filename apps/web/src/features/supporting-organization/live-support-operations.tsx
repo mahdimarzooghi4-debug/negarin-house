@@ -53,15 +53,26 @@ export function SupportingOrganizationSupportOperationsLive({mode}:{mode:Mode}){
   setState("loading");
   try{
    const base=mode==="programs"?"/api/supporting-organization/support-programs":mode==="referrals"?"/api/supporting-organization/support-relationships":"/api/supporting-organization/support-allocations";
-   const response=await fetch(base+"?page="+pageNo+"&pageSize=20",{cache:"no-store"});
-   if(response.status===401||response.status===403){setState("unauthorized");return;}
-   if(!response.ok){setState("error");return;}
+   const relatedUrl=mode==="referrals"?"/api/supporting-organization/support-programs?page=1&pageSize=50":mode==="allocations"?"/api/supporting-organization/support-relationships?page=1&pageSize=50":null;
+   const [response,relatedResponse]=await Promise.all([
+    fetch(base+"?page="+pageNo+"&pageSize=20",{cache:"no-store"}),
+    relatedUrl?fetch(relatedUrl,{cache:"no-store"}):Promise.resolve(null)
+   ]);
+   if(response.status===401||response.status===403||relatedResponse?.status===401||relatedResponse?.status===403){setState("unauthorized");return;}
+   if(!response.ok||relatedResponse&&!relatedResponse.ok){setState("error");return;}
    const body:unknown=await response.json();
    const parsed=mode==="programs"?page(body,parseProgram):mode==="referrals"?page(body,parseRelationship):page(body,parseAllocation);
    if(!parsed){setState("error");return;}
    if(mode==="programs")setPrograms(parsed.items as Program[]);
-   else if(mode==="referrals")setRelationships(parsed.items as Relationship[]);
-   else setAllocations(parsed.items as Allocation[]);
+   else if(mode==="referrals"){
+    setRelationships(parsed.items as Relationship[]);
+    const extra:unknown=await relatedResponse!.json(),programPage=page(extra,parseProgram);
+    if(!programPage){setState("error");return;}setPrograms(programPage.items);
+   }else{
+    setAllocations(parsed.items as Allocation[]);
+    const extra:unknown=await relatedResponse!.json(),relationshipPage=page(extra,parseRelationship);
+    if(!relationshipPage){setState("error");return;}setRelationships(relationshipPage.items);
+   }
    setHasMore(parsed.hasMore);setState(parsed.items.length?"ready":"empty");
   }catch{setState("error");}
  },[mode,pageNo,reload]);
