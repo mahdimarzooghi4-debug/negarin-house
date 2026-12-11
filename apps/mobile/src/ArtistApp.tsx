@@ -13,8 +13,9 @@ import { ProductEditorScreen } from "./screens/ProductEditorScreen";
 import { ArtistPublicProfileScreen } from "./screens/ArtistPublicProfileScreen";
 import { ArtistStoriesScreen } from "./screens/ArtistStoriesScreen";
 import { ArtistServicesScreen } from "./screens/ArtistServicesScreen";
+import { ArtistFinanceScreen } from "./screens/ArtistFinanceScreen";
 
-type Tab = "home" | "products" | "orders" | "public-profile" | "stories" | "services";
+type Tab = "home" | "products" | "orders" | "public-profile" | "stories" | "services" | "finance";
 type Props = { token: string; context: IdentityContext; onLogout: () => void };
 
 const colors = {
@@ -123,6 +124,7 @@ function HomeScreen({ token, onNavigate, onSelectOrder }: { token: string; onNav
         <Text style={styles.metricLabel}>سفارش در صفحه اول</Text>
       </Pressable>
     </View>
+    <Pressable accessibilityRole="button" style={styles.card} onPress={() => onNavigate("finance")}><Text style={styles.cardTitle}>امور مالی هنرمند</Text><Text style={styles.mutedText}>مشاهده صورت‌وضعیت سفارش‌ها و موانع بررسی تسویه</Text></Pressable>
     <View style={styles.sectionHeading}>
       <Text style={styles.sectionTitle}>محصولات من</Text>
       <Pressable onPress={() => onNavigate("products")}><Text style={styles.linkText}>مشاهده همه</Text></Pressable>
@@ -241,7 +243,8 @@ export function ArtistApp({ token, context, onLogout }: Props) {
               : tab === "public-profile" ? <ArtistPublicProfileScreen key={context.userId} token={token} artistId={context.userId} />
                  : tab === "stories" ? <ArtistStoriesScreen key={context.userId} token={token} artistId={context.userId} />
                   : tab === "services" ? <ArtistServicesScreen key={context.userId} token={token} artistId={context.userId} />
-                    : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
+                    : tab === "finance" ? <ArtistFinanceScreen key={context.userId} token={token} artistId={context.userId} />
+                      : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
     </View>
     <View style={styles.tabBar}>
       {([
