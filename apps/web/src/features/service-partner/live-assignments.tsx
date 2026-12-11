@@ -22,7 +22,7 @@ function parseAssignment(v:unknown):Assignment|null{
     const e=v.execution;
     const nullable=(x:unknown)=>x===null||typeof x==="string";
     if(!nullable(e.scheduledStart)||!nullable(e.scheduledEnd)||!nullable(e.scheduleSummary)||!nullable(e.progressSummary)||!nullable(e.submissionSummary)||!nullable(e.reviewSummary))return null;
-    execution={status:e.status,version:e.version,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt};
+    execution={status:e.status as Status,version:e.version as number,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt as string};
   }
   if(v.serviceId!==null&&typeof v.serviceId!=="string")return null;
   if(v.responseSummary!==null&&typeof v.responseSummary!=="string")return null;
