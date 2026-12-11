@@ -68,6 +68,19 @@ describe("service event outbox / real PostgreSQL",()=>{
     expect(await processServiceEvent(pool,id)).toBe("processed");
     expect(await status(id)).toMatchObject({attempts:0,consumer:"service_event_v1"});
   });
+  it("processes an explicitly reopened generation without erasing the prior terminal failure",async()=>{
+    const id=await committed();
+    for(let i=1;i<=5;i++)await pool.query('UPDATE "service_event_outbox" SET "attempts"=$2, "state"=CASE WHEN $2=5 THEN \'dead\' ELSE \'pending\' END, "lastFailure"=\'internal_consumer_failed\', "failedAt"=CASE WHEN $2=5 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "sourceEventId"=$1::uuid',[id,i]);
+    expect(await processServiceEvent(pool,id)).toBe("idle");
+    const auditId=randomUUID();
+    await pool.query('INSERT INTO "service_event_redrives" ("id","sourceEventId","generation","idempotencyKey","actorUserId","reason","priorFailedAt","priorAttempts","priorFailure") SELECT $2,o."sourceEventId",o."generation"+1,$3,e."actorUserId",\'Test repair\',o."failedAt",o."attempts",o."lastFailure" FROM "service_event_outbox" o JOIN "service_request_events" e ON e."id"=o."sourceEventId" WHERE o."sourceEventId"=$1',[id,auditId,randomUUID()]);
+    const results=await Promise.all(Array.from({length:6},()=>processServiceEvent(pool,id)));
+    expect(results.filter(x=>x==="processed")).toHaveLength(1);
+    expect(await status(id)).toMatchObject({state:"processed",attempts:0,consumer:"service_event_v1"});
+    const audit=await pool.query('SELECT "generation","priorAttempts","priorFailure" FROM "service_event_redrives" WHERE "id"=$1',[auditId]);
+    expect(audit.rows).toEqual([{generation:1,priorAttempts:5,priorFailure:"internal_consumer_failed"}]);
+    await expect(pool.query('UPDATE "service_event_redrives" SET "reason"=\'changed\' WHERE "id"=$1',[auditId])).rejects.toThrow();
+  });
   it("schedules bounded retry and retains terminal failure without a false receipt",async()=>{
     // Deliberately malformed fixture (created event at nonzero revision).
     const id=await committed(1);
