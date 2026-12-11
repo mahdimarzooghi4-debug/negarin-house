@@ -65,7 +65,7 @@ function serviceRedisConnection(redisUrl:string){
 }
 export function createServiceEventQueue(redisUrl:string,queueName=SERVICE_EVENT_QUEUE){
   return new Queue<ServiceEventJobData>(queueName,{
-    connection:{...serviceRedisConnection(redisUrl),enableOfflineQueue:false,maxRetriesPerRequest:1,commandTimeout:5000},
+    connection:{...serviceRedisConnection(redisUrl),enableOfflineQueue:false,maxRetriesPerRequest:1,commandTimeout:5000,retryStrategy:(times:number)=>times>3?null:Math.min(times*200,1000)},
     defaultJobOptions:{attempts:1,removeOnComplete:true,removeOnFail:true}
   });
 }
