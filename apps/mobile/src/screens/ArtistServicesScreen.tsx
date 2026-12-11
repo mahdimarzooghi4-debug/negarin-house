@@ -3,13 +3,16 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { actionLabels, executionLabels, readServicePage, readServiceRequest, requestLabels, type ServiceRequest, type CatalogItem } from "../domain/artist-services";
 import { formatPersianDate } from "../domain/artist-data";
 import { ServiceIntakePanel } from "./ServiceIntakePanel";
+import { DeliverablePreviewPanel } from "./DeliverablePreviewPanel";
 
 type ListResult = Awaited<ReturnType<typeof readServicePage>>;
 function Button({label,disabled,onPress}:{label:string;disabled?:boolean;onPress:()=>void}) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,disabled&&s.disabled]}><Text style={s.white}>{label}</Text></Pressable>;
 }
-function RequestDetail({request}:{request:ServiceRequest}) {
+function RequestDetail({request,token,artistId}:{request:ServiceRequest;token:string;artistId:string}) {
+  const [selectedFile,setSelectedFile]=useState<string|null>(null);
   const execution=request.assignment?.execution;
+  const file=execution?.files.find(item=>item.id===selectedFile);
   return <>
     <View style={s.card}>
       <Text style={s.title}>{request.title}</Text>
@@ -41,8 +44,10 @@ function RequestDetail({request}:{request:ServiceRequest}) {
           <Text style={s.label}>{file.label}</Text>
           <Text style={s.text}>{file.contentType==="image/webp"?"تصویر":"متن"} — {file.byteLength} بایت</Text>
           <Text style={s.text}>{execution.submittedFileIds.includes(file.id)?"در تحویل فعلی":"در تحویل‌های پیشین"} · {formatPersianDate(file.createdAt)}</Text>
+          <Button label="مشاهده فایل تحویلی" onPress={()=>setSelectedFile(file.id)} />
         </View>)}
-        <Text style={s.text}>این بخش مشخصات فایل‌های تحویل‌شده را نمایش می‌دهد؛ دریافت محتوای فایل در مرحله جداگانه متصل می‌شود.</Text>
+        {file&&request.assignment?<DeliverablePreviewPanel key={request.id+":"+request.assignment.id+":"+file.id} token={token} artistId={artistId} requestId={request.id} assignmentId={request.assignment.id} file={file} onClose={()=>setSelectedFile(null)}/>:null}
+        <Text style={s.text}>فقط فایل‌هایی که در تاریخچه تحویل ثبت شده‌اند قابل مشاهده هستند. پیش‌نمایش، تأیید خدمت یا عملیات مالی نیست.</Text>
       </View>
       <View style={s.card}>
         <Text style={s.label}>تاریخچه اجرای خدمت</Text>
@@ -85,7 +90,7 @@ export function ArtistServicesScreen({token,artistId}:{token:string;artistId:str
     <Button label="تازه‌سازی" onPress={()=>setRetry(v=>v+1)} />
     {loading?<ActivityIndicator color="#07858f"/>:null}
     {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
-    {selected&&detail?.id===selected ? <RequestDetail request={detail}/> : null}
+    {selected&&detail?.id===selected ? <RequestDetail key={artistId+":"+detail.id} request={detail} token={token} artistId={artistId}/> : null}
     {!selected&&result?.kind===kind&&result.data.page===page ? <>
       <Text style={s.label}>{kind==="catalog"?"خدمات در دسترس":"درخواست‌های ثبت‌شده"} — صفحه {page}</Text>
       {result.data.items.length===0?<Text style={s.text}>در این صفحه موردی ثبت نشده است.</Text>:null}
