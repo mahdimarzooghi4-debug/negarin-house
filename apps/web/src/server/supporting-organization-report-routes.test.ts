@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET as report } from "../app/api/supporting-organization/support-report/route";
 import { GET as activity } from "../app/api/supporting-organization/support-activity/route";
+import { GET as artistReport } from "../app/api/artist/support-report/route";
+import { GET as artistActivity } from "../app/api/artist/support-activity/route";
+import { GET as adminReport } from "../app/api/admin/support-report/route";
+import { GET as adminActivity } from "../app/api/admin/support-activity/route";
 
 afterEach(() => vi.unstubAllGlobals());
 const token = "A".repeat(43);
@@ -65,4 +69,26 @@ describe("supporting organization report API boundary", () => {
     }
     expect(upstream).not.toHaveBeenCalled();
   });
+
+  it("keeps artist and admin reporting paths role-scoped at the API boundary", async () => {
+    const upstream = vi.fn(async (url: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer " + token);
+      return new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", upstream);
+    const cases = [
+      { handler: artistReport, url: "/api/artist/support-report", path: "/api/v1/artist/support-report" },
+      { handler: artistActivity, url: "/api/artist/support-activity?page=3&pageSize=10", path: "/api/v1/artist/support-activity?page=3&pageSize=10" },
+      { handler: adminReport, url: "/api/admin/support-report", path: "/api/v1/admin/support-report" },
+      { handler: adminActivity, url: "/api/admin/support-activity?page=1&pageSize=50", path: "/api/v1/admin/support-activity?page=1&pageSize=50" }
+    ];
+    for (const item of cases) {
+      const response = await item.handler(request(item.url));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(upstream.mock.calls.some(call => String(call[0]).includes(item.path))).toBe(true);
+    }
+    expect(upstream).toHaveBeenCalledTimes(cases.length);
+  });
+
 });
