@@ -8,8 +8,8 @@ import { POST as progress } from "../app/api/service-partner/assignments/[id]/ex
 
 afterEach(()=>vi.unstubAllGlobals());
 const token="A".repeat(43), id="6ecbe8a8-19b1-42b8-a773-0bd83d4b14be";
-function req(url:string,method="GET",body?:unknown){
-  return new NextRequest("https://web.example"+url,{method,headers:{"cookie":"negarin_session="+token,...(body===undefined?{}:{"content-type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+function req(url:string,method="GET",body?:unknown,withSession=true){
+  return new NextRequest("https://web.example"+url,{method,headers:{...(withSession?{"cookie":"negarin_session="+token}:{}),...(body===undefined?{}:{"content-type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});
 }
 describe("service partner assignment web boundary",()=>{
   it("uses bounded pagination and forwards the server session",async()=>{
@@ -44,7 +44,7 @@ describe("service partner assignment web boundary",()=>{
     const upstream=vi.fn();vi.stubGlobal("fetch",upstream);
     const cross=new NextRequest("https://web.example/api/service-partner/assignments/"+id+"/response",{method:"POST",headers:{origin:"https://attacker.example",cookie:"negarin_session="+token,"content-type":"application/json"},body:JSON.stringify({version:1,decision:"accepted",summary:"ok"})});
     expect((await respond(cross,{params:Promise.resolve({id})})).status).toBe(403);
-    expect((await respond(req("/api/service-partner/assignments/"+id+"/response","POST",{version:1,decision:"accepted",summary:"ok"}).clone(),{params:Promise.resolve({id})})).status).toBe(401);
+    expect((await respond(req("/api/service-partner/assignments/"+id+"/response","POST",{version:1,decision:"accepted",summary:"ok"},false),{params:Promise.resolve({id})})).status).toBe(401);
     expect(upstream).not.toHaveBeenCalled();
   });
 });
