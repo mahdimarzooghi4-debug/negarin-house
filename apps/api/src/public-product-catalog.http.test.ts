@@ -16,6 +16,7 @@ describe("Public product catalog HTTP on PostgreSQL", () => {
   let signedReads = 0;
   let storageFails = false;
   const store: ObjectStorage = {
+    async getObjectBytes() { return new Uint8Array(); },
     async createReadUrl(key) { signedReads++; if (storageFails) throw new Error("offline"); return `https://storage.test/${key}?signed=test`; },
     async createUploadUrl() { throw new Error("unused"); },
     async putImmutableObject() {}, async deleteObject() {}

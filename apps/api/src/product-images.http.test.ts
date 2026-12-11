@@ -19,6 +19,7 @@ describe("Product image HTTP and PostgreSQL transactions", () => {
   let storageFails = false;
   const store: ObjectStorage = {
     async putImmutableObject(key, bytes) { if (storageFails) throw new Error("storage-down"); objects.set(key, bytes); },
+    async getObjectBytes(key) { const bytes = objects.get(key); if (!bytes) throw new Error("missing-object"); return bytes; },
     async createReadUrl(key) { if (!objects.has(key)) throw new Error("missing-object"); return `https://private-storage.test/${key}?signed=test`; },
     async deleteObject(key) { objects.delete(key); },
     async createUploadUrl() { throw new Error("client uploads disabled"); }

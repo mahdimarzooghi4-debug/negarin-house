@@ -19,6 +19,7 @@ describe("Service assignment HTTP and PostgreSQL", () => {
   let fileStorageFails = false, imageBase64: string;
   const fileStore: ObjectStorage = {
     async putImmutableObject(key, bytes, type) { if (fileStorageFails) throw new Error("storage-down"); if (fileObjects.has(key)) throw new Error("immutable-key"); fileObjects.set(key, { bytes, type }); },
+    async getObjectBytes(key) { const object = fileObjects.get(key); if (!object) throw new Error("storage-down"); return object.bytes; },
     async createReadUrl(key) { if (fileStorageFails || !fileObjects.has(key)) throw new Error("storage-down"); return "https://private-storage.test/" + key + "?signed=test"; },
     async deleteObject(key) { fileObjects.delete(key); },
     async createUploadUrl() { throw new Error("direct-client-upload-disabled"); }
