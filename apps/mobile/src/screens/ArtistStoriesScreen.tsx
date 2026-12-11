@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { File } from "expo-file-system";
+import { StoryVideoPreview } from "../customer/StoryVideo";
 import { apiJson } from "../api/client";
 import { parseProductImageRead } from "../domain/product-media";
-import { changeOwnStory, changeOwnStoryImage, createOwnStory, normalizeStoryText, readOwnStories, readStoryWorkspace, storyImageUploadCommand, type StoryIntent, type StoryText, type StoryWorkspace } from "../domain/artist-stories";
+import { changeOwnStory, changeOwnStoryImage, changeOwnStoryVideo, maxStoryVideoBytes, readOwnStoryVideo, storyVideoUploadCommand, validStoryVideoAsset, type StoryVideoAsset, createOwnStory, normalizeStoryText, readOwnStories, readStoryWorkspace, storyImageUploadCommand, type StoryIntent, type StoryText, type StoryWorkspace } from "../domain/artist-stories";
 declare const __DEV__: boolean;
 
 const empty: StoryText = { title: "", body: "" };
-type Confirmation = StoryIntent | { kind: "create"; text: StoryText };
+type Confirmation = StoryIntent | { kind: "create"; text: StoryText } | { kind: "video-upload"; asset: StoryVideoAsset } | { kind: "video-remove" };
 function Button({ label, disabled, onPress }: { label: string; disabled?: boolean; onPress: () => void }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button, disabled && s.disabled]}><Text style={s.white}>{label}</Text></Pressable>;
 }
@@ -79,17 +81,46 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
     if (!workspace || !confirmation || !signal || signal.aborted || lock.current) return;
     const intent = confirmation;
     if (intent.kind !== "create" && !story) return;
+    if ((intent.kind === "video-upload" || intent.kind === "video-remove") && (dirty || removeImageConfirm)) return;
     lock.current = true; setBusy(true); setConfirmation(null); setError(""); setNotice("");
     try {
-      const fresh = intent.kind === "create" ? await createOwnStory(token, artistId, intent.text, workspace.pendingId, signal) : await changeOwnStory(token, story!, intent, signal);
+      let fresh;
+      if (intent.kind === "video-upload") {
+        if (!validStoryVideoAsset(intent.asset)) throw new Error("ویدیو معتبر نیست.");
+        const file = new File(intent.asset.uri);
+        const size = file.size;
+        if (!file.exists || !Number.isSafeInteger(size) || size < 1 || size > maxStoryVideoBytes ||
+            (intent.asset.fileSize !== undefined && intent.asset.fileSize !== size)) throw new Error("حجم فایل ویدیو معتبر نیست.");
+        const base64 = await file.base64();
+        if (signal.aborted || file.size !== size || !storyVideoUploadCommand(story!, base64, size)) throw new Error("فایل تغییر کرده یا معتبر نیست.");
+        fresh = await changeOwnStoryVideo(token, story!, { kind: "upload", base64, byteLength: size }, signal);
+      } else if (intent.kind === "video-remove") {
+        fresh = await changeOwnStoryVideo(token, story!, { kind: "remove" }, signal);
+      } else {
+        fresh = intent.kind === "create" ? await createOwnStory(token, artistId, intent.text, workspace.pendingId, signal) : await changeOwnStory(token, story!, intent, signal);
+      }
       if (!signal.aborted) {
         setWorkspace(previous => previous ? { ...previous, pendingId: intent.kind === "create" ? null : previous.pendingId, recoveredId: null, stories: intent.kind === "create" ? [fresh, ...previous.stories] : previous.stories.map(item => item.id === fresh.id ? fresh : item) } : null);
         setSelected(fresh.id); setDraft(fresh);
-        setNotice(intent.kind === "publication" ? fresh.published ? "وضعیت انتشار روایت ثبت شد؛ نمایش عمومی به انتشار فروشگاه نیز وابسته است." : "لغو انتشار ثبت شد." : "پیش‌نویس روایت در سرور تأیید شد.");
+        setNotice(intent.kind === "video-upload" ? "ویدیو در سرور ثبت شد؛ انتشار دوباره جداگانه است." : intent.kind === "video-remove" ? "ویدیو از نسخه فعال جدا شد؛ سابقه فایل حفظ شده است." : intent.kind === "publication" ? fresh.published ? "وضعیت انتشار روایت ثبت شد؛ نمایش عمومی به انتشار فروشگاه نیز وابسته است." : "لغو انتشار ثبت شد." : "پیش‌نویس روایت در سرور تأیید شد.");
       }
     } catch {
       if (!signal.aborted) { setWorkspace(null); setSelected(null); setDraft(empty); setError("نتیجه عملیات تأیید نشد. ابتدا فهرست را دوباره دریافت کنید؛ ایجاد جدید به‌صورت خودکار تکرار نمی‌شود."); }
     } finally { if (!signal.aborted) { lock.current = false; setBusy(false); } }
+  }
+  async function chooseStoryVideo() {
+    const signal = life.current?.signal;
+    if (!story || !signal || signal.aborted || busy || lock.current || confirmation || removeImageConfirm || dirty || story.version >= 2147483647) return;
+    lock.current = true; setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: false, allowsMultipleSelection: false, base64: false, exif: false });
+      if (result.canceled || !result.assets[0] || signal.aborted) return;
+      const asset = result.assets[0];
+      const selected: StoryVideoAsset = { type: asset.type, uri: asset.uri, fileSize: asset.fileSize, duration: asset.duration };
+      if (!validStoryVideoAsset(selected)) { setError("ویدیوی محلی معتبر با حجم حداکثر ۵ مگابایت و مدت حداکثر ۶۰ ثانیه انتخاب کنید."); return; }
+      setConfirmation({ kind: "video-upload", asset: selected });
+    } catch { if (!signal.aborted) setError("انتخاب ویدیو انجام نشد."); }
+    finally { if (!signal.aborted) { lock.current = false; setBusy(false); } }
   }
   function updateStory(fresh: import("../domain/artist-stories").OwnStory, message: string) {
     setWorkspace(previous => previous ? { ...previous, stories: previous.stories.map(item => item.id === fresh.id ? fresh : item) } : null);
@@ -178,10 +209,17 @@ export function ArtistStoriesScreen({ token, artistId }: { token: string; artist
             </>}
             {story.published ? <Text style={s.text}>تغییر تصویر، انتشار فعلی روایت را لغو می‌کند و برای نمایش عمومی باید دوباره منتشر شود.</Text> : null}
           </View> : null}
-          {story?.videoId ? <Text style={s.text}>این روایت ویدیوی ثبت‌شده نیز دارد؛ مدیریت ویدیو در مرحله جداگانه متصل می‌شود.</Text> : null}
+          {story ? <View style={s.card}>
+            <Text style={s.label}>ویدیوی روایت</Text>
+            <Text style={s.text}>حداکثر ۵ مگابایت و ۶۰ ثانیه؛ سرور فایل سازگار را به MP4 تبدیل می‌کند. تغییر ویدیو روایت را به پیش‌نویس بازمی‌گرداند.</Text>
+            {story.videoId ? <StoryVideoPreview key={story.id + ":" + story.version + ":" + story.videoId} videoId={story.videoId} disabled={busy || !!confirmation || removeImageConfirm} loadLease={signal => readOwnStoryVideo(token, story, __DEV__, signal)} /> : <Text style={s.text}>ویدیویی ثبت نشده است.</Text>}
+            <Button label={story.videoId ? "انتخاب ویدیوی جایگزین" : "انتخاب ویدیو"} disabled={busy || dirty || !!confirmation || removeImageConfirm || story.version >= 2147483647} onPress={() => void chooseStoryVideo()} />
+            {story.videoId ? <Button label="جداکردن ویدیو" disabled={busy || dirty || !!confirmation || removeImageConfirm || story.version >= 2147483647} onPress={() => setConfirmation({kind: "video-remove"})} /> : null}
+            {dirty ? <Text style={s.text}>ابتدا تغییرات متن را ذخیره کنید.</Text> : null}
+          </View> : null}
           {story?.relatedProductId ? <Text style={s.text}>اثر مرتبط به این روایت متصل است.</Text> : null}
         </View>
-        {confirmation ? <View style={s.card}><Text style={s.text}>{confirmation.kind === "publication" ? confirmation.published ? "انتشار همین نسخه روایت را تأیید می‌کنید؟" : "لغو انتشار روایت را تأیید می‌کنید؟" : "ذخیره متن به عنوان پیش‌نویس را تأیید می‌کنید؟"}</Text><Button label="تأیید" disabled={busy} onPress={() => void submit()} /><Button label="انصراف" disabled={busy} onPress={() => setConfirmation(null)} /></View> : <>
+        {confirmation ? <View style={s.card}><Text style={s.text}>{confirmation.kind === "video-upload" ? "بارگذاری ویدیو و بازگرداندن روایت به پیش‌نویس را تأیید می‌کنید؟" : confirmation.kind === "video-remove" ? "جداکردن ویدیو از روایت را تأیید می‌کنید؟ فایل تاریخی حذف نمی‌شود." : confirmation.kind === "publication" ? confirmation.published ? "انتشار همین نسخه روایت را تأیید می‌کنید؟" : "لغو انتشار روایت را تأیید می‌کنید؟" : "ذخیره متن به عنوان پیش‌نویس را تأیید می‌کنید؟"}</Text><Button label="تأیید" disabled={busy} onPress={() => void submit()} /><Button label="انصراف" disabled={busy} onPress={() => setConfirmation(null)} /></View> : <>
           <Button label="ذخیره پیش‌نویس" disabled={busy || (story ? !dirty || story.version >= 2147483647 : selected !== "new" || workspace.stories.length >= 100)} onPress={proposeSave} />
           {story ? <Button label={story.published ? "لغو انتشار" : "انتشار روایت"} disabled={busy || dirty || story.version >= 2147483647} onPress={() => setConfirmation({ kind: "publication", published: !story.published })} /> : null}
         </>}
