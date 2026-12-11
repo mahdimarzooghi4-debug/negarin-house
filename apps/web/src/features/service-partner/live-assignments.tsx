@@ -40,7 +40,6 @@ function parsePage(v:unknown):Page|null{
   return {page:v.page,pageSize:v.pageSize,hasMore:v.hasMore,items:items as Assignment[]};
 }
 const statusLabels:Record<Status,string>={assigned:"در انتظار پاسخ",accepted:"پذیرفته‌شده",declined:"ردشده",scheduled:"زمان‌بندی‌شده",in_progress:"در حال اجرا",submitted:"تحویل‌شده برای بررسی",changes_requested:"نیازمند اصلاح",completed:"تکمیل‌شده"};
-const actionLabels:Record<string,string>={start:"شروع اجرا",update:"ثبت پیشرفت",submit:"تحویل گزارش متنی"};
 const numberFa=(n:number)=>new Intl.NumberFormat("fa-IR").format(n);
 function dateFa(v:string){const d=new Date(v);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"medium",timeStyle:"short"}).format(d):"—";}
 function toIso(local:string){const d=new Date(local);return Number.isFinite(d.getTime())?d.toISOString():null;}
@@ -79,21 +78,21 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
   },[mode,id,page,reload]);
   useEffect(()=>{void load();},[load]);
 
-  async function send(path:string,body:Record<string,unknown>){
+  async function send(path:string,payload:Record<string,unknown>){
     if(!assignment)return;
     setBusy(true);setNotice("");
     try{
-      const response=await fetch(`/api/service-partner/assignments/${assignment.id}/${path}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+      const response=await fetch(`/api/service-partner/assignments/${assignment.id}/${path}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
       if(response.status===409){setNotice("وضعیت درخواست تغییر کرده است؛ اطلاعات تازه دریافت شد.");await load();return;}
       if(response.status===401||response.status===403){setState("unauthorized");return;}
       if(!response.ok){setNotice("ثبت انجام نشد. ورودی‌ها و دسترسی درخواست را بررسی کن.");return;}
-      const body:unknown=await response.json();
+      const responseBody:unknown=await response.json();
       if(path==="response"){
-        const parsed=parseAssignment(body);
+        const parsed=parseAssignment(responseBody);
         if(parsed){setAssignment(parsed);setNotice("تغییر ثبت شد.");}
         else {setNotice("پاسخ سرور معتبر نبود.");}
       }else{
-        const parsed=parseExecution(body);
+        const parsed=parseExecution(responseBody);
         if(parsed&&assignment){setAssignment({...assignment,execution:parsed});setNotice("تغییر ثبت شد.");}
         else {setNotice("پاسخ سرور معتبر نبود.");}
       }
