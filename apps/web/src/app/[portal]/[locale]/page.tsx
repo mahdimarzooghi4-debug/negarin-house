@@ -1,3 +1,4 @@
+import { ServicePartnerAssignmentsLive } from "../../../features/service-partner/live-assignments";
 import { SupportingOrganizationReportingLive } from "../../../features/supporting-organization/live-reporting";
 import CustomerMobileAccountLive from "../../../features/customer-mobile/live-account";
 import {ArtistProductsListLive,ArtistProductEditorLive} from "../../../features/artist-mobile/live-products";
@@ -69,6 +70,15 @@ export default async function LocalizedPortalPage({
     return <CustomerCatalogLive key={JSON.stringify([q,category])} initialQuery={q} initialCategory={category}/>;
   }
   if (portal === "customer" && locale === "product-detail") return <CustomerProductDetailLive id={parseRequiredUuidQuery(query.id)??""}/>;
+
+  if (portal === "service-partner") {
+    if (locale === "assigned-requests") return <ServicePartnerAssignmentsLive mode="list" />;
+    if (locale === "request-detail" || locale === "schedule-and-execution") {
+      const id=parseRequiredUuidQuery(query.id)??"";
+      return <ServicePartnerAssignmentsLive key={id+locale} mode={locale==="request-detail"?"detail":"execution"} id={id} />;
+    }
+    notFound();
+  }
 
   if (portal === "supporting-organization") {
     if (locale === "activity-report") return <SupportingOrganizationReportingLive mode="summary" />;
