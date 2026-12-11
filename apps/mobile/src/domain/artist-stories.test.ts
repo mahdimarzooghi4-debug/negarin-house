@@ -3,7 +3,7 @@ vi.mock("../api/client", () => ({ apiJson: vi.fn(), getApiBaseUrl: vi.fn() }));
 vi.mock("expo-secure-store", () => ({ getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 import { apiJson, getApiBaseUrl } from "../api/client";
 import * as SecureStore from "expo-secure-store";
-import { changeOwnStory, changeOwnStoryImage, changeOwnStoryVideo, maxStoryVideoBytes, readOwnStoryVideo, storyVideoUploadCommand, validStoryVideoAsset, createOwnStory, maxStoryImageBytes, normalizeStoryText, parseOwnStories, readStoryWorkspace, storyImageUploadCommand, type OwnStory } from "./artist-stories";
+import { changeOwnStoryProduct, readEligibleStoryProducts, parseEligibleProductPage, changeOwnStory, changeOwnStoryImage, changeOwnStoryVideo, maxStoryVideoBytes, readOwnStoryVideo, storyVideoUploadCommand, validStoryVideoAsset, createOwnStory, maxStoryImageBytes, normalizeStoryText, parseOwnStories, readStoryWorkspace, storyImageUploadCommand, type OwnStory } from "./artist-stories";
 const artistId = "00000000-0000-4000-8000-000000000001";
 const storyId = "00000000-0000-4000-8000-000000000002";
 const otherId = "00000000-0000-4000-8000-000000000003";
@@ -238,6 +238,63 @@ describe("native artist story authoring", () => {
     await expect(readOwnStoryVideo("token", before)).rejects.toThrow();
     const controller = new AbortController(); controller.abort();
     await expect(readOwnStoryVideo("token", before, false, controller.signal)).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
+  it("validates eligible product pages and exact integer prices", () => {
+    const product = {id: otherId, title: "اثر", priceToman: "9223372036854775807", availability: "out_of_stock"};
+    const page = {page: 1, pageSize: 10, hasMore: false, items: [product]};
+    expect(parseEligibleProductPage(page, 1)).toEqual(page);
+    for (const bad of [{...page, page: 2}, {...page, pageSize: 20}, {...page, hasMore: true},
+      {...page, items: [product, product]}, {...page, items: [{...product, priceToman: "9223372036854775808"}]},
+      {...page, items: [{...product, availability: "unknown"}]}, {...page, items: [{...product, priceToman: 10}]}]) {
+      expect(parseEligibleProductPage(bad, 1)).toBeNull();
+    }
+    expect(parseEligibleProductPage(page, 1001)).toBeNull();
+  });
+  it("reads only the authenticated eligible products endpoint", async () => {
+    const page = {page: 2, pageSize: 10, hasMore: false, items: []};
+    scopedResponses(page);
+    expect(await readEligibleStoryProducts("token", artistId, 2)).toEqual(page);
+    expect(vi.mocked(apiJson)).toHaveBeenLastCalledWith(root + "/eligible-products?page=2&pageSize=10", "token", {signal: undefined});
+  });
+  it("links a freshly revalidated eligible product and preserves media while unpublishing", async () => {
+    const product = {id: otherId, title: "اثر", priceToman: "10000", availability: "out_of_stock" as const};
+    const before = {...live, imageId, videoId: storyId};
+    const after = {...before, version: 3, published: false, publishedAt: null, relatedProductId: otherId};
+    scopedResponses([before], {page: 1, pageSize: 10, hasMore: false, items: [product]}, after, [after]);
+    expect(await changeOwnStoryProduct("token", before, {page: 1, product})).toEqual(after);
+    expect(writes()).toEqual([[root + "/" + storyId + "/product", "token", {method: "PUT", body: JSON.stringify({version: 2, productId: otherId})}]]);
+  });
+  it("detaches even an ineligible existing product without requiring an eligible list", async () => {
+    const before = {...initial, relatedProductId: otherId};
+    const after = {...before, version: 2, relatedProductId: null};
+    scopedResponses([before], after, [after]);
+    expect(await changeOwnStoryProduct("token", before, null)).toEqual(after);
+    expect(writes()).toEqual([[root + "/" + storyId + "/product", "token", {method: "PUT", body: JSON.stringify({version: 1, productId: null})}]]);
+    expect(vi.mocked(apiJson).mock.calls.some(([path]) => path.includes("eligible-products"))).toBe(false);
+  });
+  it("blocks stale story, removed eligibility and changed product metadata before writing", async () => {
+    const product = {id: otherId, title: "اثر", priceToman: "10000", availability: "in_stock" as const};
+    const choice = {page: 1, product};
+    const page = {page: 1, pageSize: 10, hasMore: false, items: []};
+    scopedResponses([live], [initial], page, [initial], {...page, items: [{...product, priceToman: "20000"}]});
+    for (let i = 0; i < 3; i++) await expect(changeOwnStoryProduct("token", initial, choice)).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
+  it("rejects contradictory link acknowledgements and uncertain writes without replay", async () => {
+    const before = {...initial, relatedProductId: otherId};
+    const after = {...before, version: 2, relatedProductId: null};
+    scopedResponses([before], {...after, imageId}, [before], after, [{...after, version: 3}], [before], new Error("lost"));
+    for (let i = 0; i < 3; i++) await expect(changeOwnStoryProduct("token", before, null)).rejects.toThrow();
+    expect(writes()).toHaveLength(3);
+  });
+  it("rejects unchanged links and aborted or foreign-role commands", async () => {
+    await expect(changeOwnStoryProduct("token", initial, null)).rejects.toThrow();
+    const before = {...initial, relatedProductId: otherId};
+    const controller = new AbortController(); controller.abort();
+    await expect(changeOwnStoryProduct("token", before, null, controller.signal)).rejects.toThrow();
+    identity(artistId, "customer");
+    await expect(changeOwnStoryProduct("token", before, null)).rejects.toThrow();
     expect(writes()).toHaveLength(0);
   });
   it("does not dispatch on abort", async () => {

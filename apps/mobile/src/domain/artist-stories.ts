@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { apiJson, getApiBaseUrl } from "../api/client";
 import { parseIdentityContext } from "../auth/identity";
 import { parseStoryVideoRead, leaseRemaining, type VideoLease } from "../customer/story-video";
+import { parseRelatedProduct, type RelatedProduct, type ContentPage } from "../customer/public-content";
 import { isUuid } from "../customer/commerce-types";
 import { readOwnProfile, type ArtistPublicProfile } from "./artist-public-profile";
 
@@ -219,5 +220,57 @@ export async function readOwnStoryVideo(token: string, story: OwnStory, allowIns
     const lease = {media, expiresAt: started + media.expiresInSeconds * 1000};
     if (!leaseRemaining(lease)) throw new Error("مهلت لینک ویدیو پایان یافته است.");
     return lease;
+  });
+}
+
+export const eligibleProductPageSize = 10;
+export type StoryProductChoice = { page: number; product: RelatedProduct };
+function validProductPage(page: number): boolean { return Number.isInteger(page) && page >= 1 && page <= 1000; }
+export function parseEligibleProductPage(value: unknown, page: number): ContentPage<RelatedProduct> | null {
+  const x = record(value);
+  if (!validProductPage(page) || !x || x.page !== page || x.pageSize !== eligibleProductPageSize ||
+      typeof x.hasMore !== "boolean" || !Array.isArray(x.items) || x.items.length > eligibleProductPageSize ||
+      (x.hasMore && x.items.length !== eligibleProductPageSize)) return null;
+  const items = x.items.map(parseRelatedProduct);
+  if (items.some(item => item === null)) return null;
+  const parsed = items as RelatedProduct[];
+  if (new Set(parsed.map(item => item.id.toLowerCase())).size !== parsed.length) return null;
+  return {page, pageSize: eligibleProductPageSize, hasMore: x.hasMore, items: parsed};
+}
+async function eligiblePage(token: string, page: number, signal?: AbortSignal): Promise<ContentPage<RelatedProduct>> {
+  if (!validProductPage(page) || signal?.aborted) throw new Error("شماره صفحه معتبر نیست.");
+  const result = parseEligibleProductPage(await apiJson(root + "/eligible-products?page=" + page + "&pageSize=" + eligibleProductPageSize, token, {signal}), page);
+  if (!result || signal?.aborted) throw new Error("فهرست آثار معتبر نیست.");
+  return result;
+}
+export async function readEligibleStoryProducts(token: string, artistId: string, page: number, signal?: AbortSignal): Promise<ContentPage<RelatedProduct>> {
+  return locked(token, artistId, signal, () => eligiblePage(token, page, signal));
+}
+function sameProduct(a: RelatedProduct, b: RelatedProduct): boolean {
+  return a.id === b.id && a.title === b.title && a.priceToman === b.priceToman && a.availability === b.availability;
+}
+export async function changeOwnStoryProduct(token: string, previous: OwnStory, choice: StoryProductChoice | null, signal?: AbortSignal): Promise<OwnStory> {
+  const artistId = previous.artistId;
+  if (!parseOwnStory(previous, artistId) || previous.version >= 2147483647 || signal?.aborted ||
+      (choice !== null && (!validProductPage(choice.page) || !parseRelatedProduct(choice.product)))) throw new Error("انتخاب اثر معتبر نیست.");
+  const productId = choice?.product.id ?? null;
+  if (productId === previous.relatedProductId) throw new Error("اثر مرتبط تغییر نکرده است.");
+  return locked(token, artistId, signal, async () => {
+    const current = (await readOwnStories(token, artistId, signal)).find(item => item.id === previous.id);
+    if (!current || !sameStory(current, previous) || signal?.aborted) throw new Error("روایت تغییر کرده است.");
+    if (choice) {
+      const currentChoice = (await eligiblePage(token, choice.page, signal)).items.find(item => item.id === productId);
+      if (!currentChoice || !sameProduct(currentChoice, choice.product)) throw new Error("اثر یا اطلاعات آن تغییر کرده است؛ دوباره انتخاب کنید.");
+    }
+    if (signal?.aborted) throw new Error("درخواست لغو شد.");
+    const ack = parseOwnStory(await apiJson(root + "/" + current.id + "/product", token, {
+      method: "PUT", body: JSON.stringify({version: current.version, productId})
+    }), artistId);
+    if (!ack || ack.id !== current.id || ack.version !== current.version + 1 || ack.createdAt !== current.createdAt ||
+        ack.title !== current.title || ack.body !== current.body || ack.published || ack.publishedAt !== null ||
+        ack.imageId !== current.imageId || ack.videoId !== current.videoId || ack.relatedProductId !== productId) throw new Error("نتیجه اتصال اثر تأیید نشد.");
+    const fresh = (await readOwnStories(token, artistId, signal)).find(item => item.id === current.id);
+    if (!fresh || !sameStory(ack, fresh) || signal?.aborted) throw new Error("نتیجه اتصال اثر تأیید نشد.");
+    return fresh;
   });
 }
