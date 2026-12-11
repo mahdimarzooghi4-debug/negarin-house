@@ -2,7 +2,7 @@ import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, UseGu
 import { AuthorizationGuard, type AuthorizedRequest } from "./authorization.guard.js";
 import { parseArtistProductId } from "./artist-products.js";
 import { parseOrderPage } from "./customer-orders.js";
-import { parseArtistServiceCreate, parseServiceAssign, parseServiceCreate, parseServiceResponse, ServiceAssignmentsService } from "./service-assignments.js";
+import { parseArtistServiceAbandon, parseArtistServiceCreate, parseServiceAssign, parseServiceCreate, parseServiceResponse, ServiceAssignmentsService } from "./service-assignments.js";
 type Request = AuthorizedRequest & { id: string };
 @Controller("admin/service-requests")
 @UseGuards(AuthorizationGuard)
@@ -34,6 +34,8 @@ export class ArtistServiceRequestsController {
   key(@Req() r: Request) { return this.services.issueArtistKey(r.authorizationContext!); }
   @Post("recovery") @HttpCode(200) @Header("Cache-Control", "no-store")
   recover(@Req() r: Request, @Body() body: unknown) { return this.services.recoverArtist(r.authorizationContext!, parseArtistServiceCreate(body)); }
+  @Post("recovery/abandon") @HttpCode(200) @Header("Cache-Control", "no-store")
+  abandon(@Req() r: Request, @Body() body: unknown) { return this.services.abandonArtist(r.authorizationContext!, parseArtistServiceAbandon(body), r.id); }
   @Get()
   @Header("Cache-Control", "no-store")
   list(@Req() r: Request, @Query() query: Record<string, unknown>) {
