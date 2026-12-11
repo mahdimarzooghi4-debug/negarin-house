@@ -14,7 +14,7 @@ export type CatalogItem = {id:string;title:string;description:string};
 export type Page<T> = {page:number;pageSize:number;hasMore:boolean;items:T[]};
 export type RequestEvent = {version:number;action:RequestAction;createdAt:string};
 export type ExecutionEvent = {fileIds:string[];version:number;fromStatus:ExecutionStatus|null;toStatus:ExecutionStatus;summary:string;createdAt:string};
-export type Deliverable = {id:string;label:string;contentType:"image/webp"|"text/plain";byteLength:number;sha256:string;uploadedExecutionVersion:number;createdAt:string};
+export type Deliverable = {id:string;label:string;contentType:"image/webp"|"text/plain; charset=utf-8";byteLength:number;sha256:string;uploadedExecutionVersion:number;createdAt:string};
 export type Execution = {status:ExecutionStatus;version:number;scheduledStart:string|null;scheduledEnd:string|null;scheduleSource:"partner_proposal"|null;scheduleSummary:string|null;progressSummary:string|null;submissionSummary:string|null;submissionKind:"report_with_files"|"text_report"|null;progressSource:"partner_report"|null;reviewSummary:string|null;completionSource:"staff_review"|null;updatedAt:string;submittedFileIds:string[];files:Deliverable[];history:ExecutionEvent[]};
 export type ServiceRequest = {id:string;serviceId:string|null;title:string;description:string;status:RequestStatus;version:number;createdAt:string;assignment:{id:string;status:"assigned"|"accepted";responseSummary:string|null;execution:Execution|null}|null;history:RequestEvent[]};
 function record(v:unknown,keys:readonly string[]):Record<string,unknown> {
@@ -37,7 +37,7 @@ const actions=Object.keys(actionLabels) as RequestAction[];
 export function parseCatalogItem(v:unknown):CatalogItem {const x=record(v,["id","title","description"]);return {id:uuid(x.id),title:text(x.title,200),description:text(x.description,2000)};}
 function file(v:unknown):Deliverable {
   const x=record(v,["id","label","contentType","byteLength","sha256","uploadedExecutionVersion","createdAt"]);
-  const contentType=choice(x.contentType,["image/webp","text/plain"] as const),byteLength=version(x.byteLength);
+  const contentType=choice(x.contentType,["image/webp","text/plain; charset=utf-8"] as const),byteLength=version(x.byteLength);
   requireValue(byteLength>0&&typeof x.sha256==="string"&&/^[a-f0-9]{64}$/.test(x.sha256));
   return {id:uuid(x.id),label:text(x.label,200),contentType,byteLength,sha256:x.sha256,uploadedExecutionVersion:version(x.uploadedExecutionVersion),createdAt:date(x.createdAt)};
 }
