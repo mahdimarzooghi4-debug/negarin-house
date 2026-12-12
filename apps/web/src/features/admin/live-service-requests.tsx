@@ -33,16 +33,18 @@ function parsePage(v:unknown):RequestPage|null{
  return {items:items as RequestRow[],page:v.page,pageSize:v.pageSize,hasMore:v.hasMore};
 }
 function parseTrace(v:unknown):Trace|null{
- if(!record(v)||!record(v.request)||!Array.isArray(v.request.history)||!Array.isArray(v.assignments)||!Array.isArray(v.support))return null;
+ if(!record(v)||!record(v.request))return null;
  const r=v.request;
+ const requestRows=r.history,assignmentRows=v.assignments,supportRows=v.support;
+ if(!Array.isArray(requestRows)||!Array.isArray(assignmentRows)||!Array.isArray(supportRows))return null;
  if(!string(r.id)||!nullableString(r.serviceId)||!string(r.artistUserId)||!string(r.createdByUserId)||!string(r.title)||!string(r.description)||!nullableString(r.internalNote)||!string(r.status)||!integer(r.version)||!iso(r.createdAt))return null;
  const requestHistory:RequestEvent[]=[];
- for(const raw of r.history){
+ for(const raw of requestRows){
   if(!record(raw)||!string(raw.id)||!integer(raw.version)||!string(raw.action)||!nullableString(raw.assignmentId)||!string(raw.actorUserId)||!string(raw.requestTraceId)||!iso(raw.createdAt))return null;
   requestHistory.push({id:raw.id,version:raw.version,action:raw.action,assignmentId:raw.assignmentId,actorUserId:raw.actorUserId,requestTraceId:raw.requestTraceId,createdAt:raw.createdAt});
  }
  const assignments:AssignmentTrace[]=[];
- for(const raw of v.assignments){
+ for(const raw of assignmentRows){
   if(!record(raw)||!string(raw.id)||!integer(raw.assignedVersion)||!string(raw.partnerOrganizationId)||!string(raw.partnerUserId)||!string(raw.status)||!nullableString(raw.responseSummary)||!iso(raw.assignedAt)||!nullableString(raw.respondedAt)||(raw.respondedAt!==null&&!iso(raw.respondedAt)))return null;
   let execution:ExecutionTrace|null=null;
   if(raw.execution!==null){
@@ -65,7 +67,7 @@ function parseTrace(v:unknown):Trace|null{
   assignments.push({id:raw.id,assignedVersion:raw.assignedVersion,partnerOrganizationId:raw.partnerOrganizationId,partnerUserId:raw.partnerUserId,status:raw.status,responseSummary:raw.responseSummary,assignedAt:raw.assignedAt,respondedAt:raw.respondedAt,execution});
  }
  const support:SupportTrace[]=[];
- for(const raw of v.support){
+ for(const raw of supportRows){
   if(!record(raw)||!string(raw.id)||!string(raw.amountToman)||!string(raw.status)||!integer(raw.version)||!nullableString(raw.currentServiceRequestId)||!iso(raw.createdAt)||!record(raw.program)||!string(raw.program.id)||!string(raw.program.title)||!string(raw.program.source)||!nullableString(raw.program.organizationId)||!record(raw.relationship)||!string(raw.relationship.id)||!string(raw.relationship.artistUserId)||!Array.isArray(raw.history))return null;
   const history:SupportEvent[]=[];
   for(const event of raw.history){
