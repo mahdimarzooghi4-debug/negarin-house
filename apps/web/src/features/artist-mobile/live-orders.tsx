@@ -16,7 +16,7 @@ function OrderCard({order}:{order:ArtistOrder}){const itemTitle=order.items.leng
  <div className={styles.lines}><span>{digits.format(order.items.length)} قلم کالا</span><span>آخرین بروزرسانی: {date(order.updatedAt)}</span></div></article>;
 }
 function Navigation(){return <nav className={styles.navigation} aria-label="منوی هنرمند">
- <Link href="/artist-mobile/products"><span className={styles.icon}>inventory_2</span>محصولات</Link><Link href="/artist/storefront-editor"><span className={styles.icon}>storefront</span>غرفه</Link><Link href="/artist/stories"><span className={styles.icon}>movie</span>روایت‌ها</Link><Link href="/artist-mobile/orders" aria-current="page"><span className={styles.icon}>shopping_bag</span>سفارش‌ها</Link>
+ <Link href="/artist-mobile/products"><span className={styles.icon}>inventory_2</span>محصولات</Link><Link href="/artist/storefront-editor"><span className={styles.icon}>storefront</span>غرفه</Link><Link href="/artist/stories"><span className={styles.icon}>movie</span>روایت‌ها</Link><Link href="/artist-mobile/orders" aria-current="page"><span className={styles.icon}>shopping_bag</span>سفارش‌ها</Link><Link href="/artist-mobile/finance"><span className={styles.icon}>account_balance_wallet</span>مالی</Link>
  </nav>;}
 export function ArtistOrdersLive(){
  const [orders,setOrders]=useState<ArtistOrder[]|null>(null),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);

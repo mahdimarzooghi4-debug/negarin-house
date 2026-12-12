@@ -10,6 +10,7 @@ import {ArtistOrdersLive} from "../../../features/artist-mobile/live-orders";
 import CustomerMobileSavedLive from "../../../features/customer-mobile/live-saved";
 import {ArtistAuthorLive} from "../../../features/artist/live-author";
 import {ArtistSupportLedgerLive} from "../../../features/artist/live-support-ledger";
+import { ArtistFinanceLive } from "../../../features/artist-mobile/live-finance";
 import {CustomerArtistStoreLive,CustomerArtistStoriesLive,CustomerStoryViewerLive} from "../../../features/customer-web/live-public-content";
 import CustomerHomeLive from "../../../features/customer-web/live-home";
 import CustomerFavoritesLive from "../../../features/customer-web/live-favorites";
@@ -44,12 +45,14 @@ export default async function LocalizedPortalPage({
 
   if(portal==="artist-mobile"&&locale==="products")return <ArtistProductsListLive/>;
   if(portal==="artist-mobile"&&locale==="orders")return <ArtistOrdersLive/>;
+  if(portal==="artist-mobile"&&locale==="finance")return <ArtistFinanceLive id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"}/>;
   if(portal==="artist-mobile"&&locale==="product-editor")return <ArtistProductEditorLive id={parseRequiredUuidQuery(query.id)??(query.id===undefined?"":"invalid")}/>;
   if(portal==="customer-mobile"&&locale==="my-orders")return <CustomerOrdersLive mobile/>;
   if(portal==="customer-mobile"&&locale==="order-detail"){const id=parseRequiredUuidQuery(query.id)??"";return <CustomerOrderDetailLive key={id} id={id} mobile/>;}
   if(portal==="customer-mobile"&&["account","account-info"].includes(locale))return <CustomerMobileAccountLive key={locale} edit={locale==="account-info"}/>;
   if(portal==="customer-mobile"&&locale==="saved")return <CustomerMobileSavedLive/>;
   if(portal==="artist" && ["storefront-editor","stories","story-new","story-editor"].includes(locale)) return <ArtistAuthorLive key={locale+String(query.id??"")} screen={locale} id={parseRequiredUuidQuery(query.id)??""}/>;
+  if(portal==="artist" && locale==="finance") return <ArtistFinanceLive id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
   if(portal==="artist" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="artist" mode={locale==="support-report"?"summary":"activity"} />;
   if(portal==="artist" && ["support-relationships","support-allocations"].includes(locale)) return <ArtistSupportLedgerLive mode={locale==="support-relationships"?"relationships":"allocations"} id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
   if(portal==="admin" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="admin" mode={locale==="support-report"?"summary":"activity"} />;

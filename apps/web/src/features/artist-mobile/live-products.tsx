@@ -22,6 +22,8 @@ function Navigation(){
     <Link href="/artist-mobile/products" aria-current="page"><span className={styles.icon} aria-hidden="true">inventory_2</span>محصولات</Link>
     <Link href="/artist/storefront-editor"><span className={styles.icon} aria-hidden="true">storefront</span>غرفه</Link>
     <Link href="/artist/stories"><span className={styles.icon} aria-hidden="true">movie</span>روایت‌ها</Link>
+    <Link href="/artist-mobile/orders"><span className={styles.icon} aria-hidden="true">shopping_bag</span>سفارش‌ها</Link>
+    <Link href="/artist-mobile/finance"><span className={styles.icon} aria-hidden="true">account_balance_wallet</span>مالی</Link>
   </nav>;
 }
 function ProductPhoto({product}:{product:ArtistProduct}){
