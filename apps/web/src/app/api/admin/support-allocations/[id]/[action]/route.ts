@@ -19,5 +19,5 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
  if(typeof value.version!=="number"||!Number.isSafeInteger(value.version)||value.version<0||!validReason(value.reason))return invalid();
  if(action==="reserve"&&(typeof value.serviceRequestId!=="string"||!uuid.test(value.serviceRequestId)))return invalid();
  const suffix=action as typeof operations[number];
- return authenticatedProxy(request,"/api/v1/admin/support-allocations/"+id.toLowerCase()+"/"+suffix,{method:"POST",body:value});
+ return authenticatedProxy(request,"/api/v1/admin/support-allocations/"+id.toLowerCase()+"/"+suffix,{method:"POST",body:JSON.stringify(value)});
 }
