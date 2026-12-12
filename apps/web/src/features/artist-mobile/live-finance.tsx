@@ -58,13 +58,19 @@ function parsePosition(v:unknown):FinancePosition|null{
   items};
 }
 function parsePage(v:unknown,page:number):FinancePage|null{
- if(!record(v,["page","pageSize","hasMore","items","pageTotals"])||v.page!==page||v.pageSize!==20||typeof v.hasMore!=="boolean"||!Array.isArray(v.items)||v.items.length>20||
-  !record(v.pageTotals,["merchandiseSubtotalToman","approvedRefundToman","reviewableForSettlementToman"])||!signed(v.pageTotals.merchandiseSubtotalToman)||!signed(v.pageTotals.approvedRefundToman)||!decimal(v.pageTotals.reviewableForSettlementToman))return null;
- const items=v.items.map(parsePosition);if(items.some(x=>x===null)||new Set((items as FinancePosition[]).map(x=>x.orderId.toLowerCase())).size!==items.length)return null;
- const parsed=items as FinancePosition[],totals=v.pageTotals;
- if((["merchandiseSubtotalToman","approvedRefundToman","reviewableForSettlementToman"] as const).some(k=>parsed.reduce((sum,item)=>sum+BigInt(item[k]),0n).toString()!==totals[k]))return null;
- if(v.hasMore&&parsed.length!==20)return null;
- return {page,pageSize:20,hasMore:v.hasMore,items:parsed,pageTotals:{merchandiseSubtotalToman:totals.merchandiseSubtotalToman,approvedRefundToman:totals.approvedRefundToman,reviewableForSettlementToman:totals.reviewableForSettlementToman}};
+ if(!record(v,["page","pageSize","hasMore","items","pageTotals"])||v.page!==page||v.pageSize!==20||typeof v.hasMore!=="boolean"||!Array.isArray(v.items)||v.items.length>20)return null;
+ const rawTotals=v.pageTotals;
+ if(!record(rawTotals,["merchandiseSubtotalToman","approvedRefundToman","reviewableForSettlementToman"]))return null;
+ const merchandiseSubtotalToman=rawTotals.merchandiseSubtotalToman;
+ const approvedRefundToman=rawTotals.approvedRefundToman;
+ const reviewableForSettlementToman=rawTotals.reviewableForSettlementToman;
+ if(!signed(merchandiseSubtotalToman)||!signed(approvedRefundToman)||!decimal(reviewableForSettlementToman))return null;
+ const mapped=v.items.map(parsePosition);if(mapped.some(x=>x===null)||new Set((mapped as FinancePosition[]).map(x=>x.orderId.toLowerCase())).size!==mapped.length)return null;
+ const items=mapped as FinancePosition[];
+ const pageTotals={merchandiseSubtotalToman,approvedRefundToman,reviewableForSettlementToman};
+ if((["merchandiseSubtotalToman","approvedRefundToman","reviewableForSettlementToman"] as const).some(k=>items.reduce((sum,item)=>sum+BigInt(item[k]),0n).toString()!==pageTotals[k]))return null;
+ if(v.hasMore&&items.length!==20)return null;
+ return {page,pageSize:20,hasMore:v.hasMore,items,pageTotals};
 }
 function Amount({label,value}:{label:string;value:string|null}){return <div className={styles.amount}><span>{label}</span><strong>{value===null?"نامشخص":faNumber(value)+" تومان"}</strong></div>;}
 function FinanceCard({position:p}:{position:FinancePosition}){return <article className={styles.card}>
