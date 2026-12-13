@@ -10,6 +10,7 @@ type Review={
  category:string|null;dimensions:string|null;materials:string|null;weight:string|null;color:string|null;
  technique:string|null;careInstructions:string|null;version:number;updatedAt:string;
 };
+type QueuePage={items:Review[];nextCursor:string|null};
 type Event={action:string;fromStatus:string|null;toStatus:string|null;version:number;reason:string|null;createdAt:string};
 type Load="loading"|"ready"|"empty"|"unauthorized"|"error";
 
@@ -35,10 +36,11 @@ function parseReview(v:unknown):Review|null{
   materials:v.materials as string|null,weight:v.weight as string|null,color:v.color as string|null,
   technique:v.technique as string|null,careInstructions:v.careInstructions as string|null,version:v.version as number,updatedAt:v.updatedAt};
 }
-function parseQueue(v:unknown):Review[]|null{
- if(!Array.isArray(v)||v.length>100)return null;
- const rows=v.map(parseReview);if(rows.some(x=>x===null))return null;
- return rows as Review[];
+function parseQueue(v:unknown):QueuePage|null{
+ if(!record(v)||!Array.isArray(v.items)||v.items.length>100||
+  !(v.nextCursor===null||typeof v.nextCursor==="string"&&v.nextCursor.length<=512&&/^[A-Za-z0-9_-]+$/.test(v.nextCursor)))return null;
+ const rows=v.items.map(parseReview);if(rows.some(x=>x===null))return null;
+ return {items:rows as Review[],nextCursor:v.nextCursor as string|null};
 }
 function parseEvents(v:unknown):Event[]|null{
  if(!Array.isArray(v)||v.length>10000)return null;
@@ -75,13 +77,14 @@ function ProductReviewImage({productId,imageId,index}:{productId:string;imageId:
 
 export function AdminProductReviewsLive({mode,id}:{mode:"queue"|"detail";id?:string}){
  const [load,setLoad]=useState<Load>("loading"),[queue,setQueue]=useState<Review[]|null>(null);
+ const [nextCursor,setNextCursor]=useState<string|null>(null),[loadingMore,setLoadingMore]=useState(false);
  const [product,setProduct]=useState<Review|null>(null),[history,setHistory]=useState<Event[]>([]);
  const [reason,setReason]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  const [retry,setRetry]=useState(0);
  useEffect(()=>{
-  const controller=new AbortController();setLoad("loading");setNotice("");setProduct(null);setQueue(null);setHistory([]);
+  const controller=new AbortController();setLoad("loading");setNotice("");setProduct(null);setQueue(null);setHistory([]);setNextCursor(null);setLoadingMore(false);
   if(mode==="queue"){
-   void readJson("/api/admin/product-reviews",controller.signal).then(value=>{const parsed=parseQueue(value);if(!parsed)throw new Error("invalid-response");if(controller.signal.aborted)return;setQueue(parsed);setLoad(parsed.length?"ready":"empty");})
+   void readJson("/api/admin/product-reviews?limit=50",controller.signal).then(value=>{const parsed=parseQueue(value);if(!parsed)throw new Error("invalid-response");if(controller.signal.aborted)return;setQueue(parsed.items);setNextCursor(parsed.nextCursor);setLoad(parsed.items.length?"ready":"empty");})
     .catch(error=>{if(!controller.signal.aborted)setLoad(error instanceof Error&&error.message==="unauthorized"?"unauthorized":"error");});
   }else if(!id||!idPattern.test(id)){
    setLoad("error");setNotice("شناسهٔ محصول معتبر نیست.");
@@ -93,6 +96,22 @@ export function AdminProductReviewsLive({mode,id}:{mode:"queue"|"detail";id?:str
   return()=>controller.abort();
  },[mode,id,retry]);
  async function refresh(){setRetry(value=>value+1);}
+ async function loadMore(){
+  if(!nextCursor||loadingMore||load!=="ready")return;
+  setLoadingMore(true);setNotice("");
+  try{
+   const params=new URLSearchParams({limit:"50",cursor:nextCursor});
+   const parsed=parseQueue(await readJson("/api/admin/product-reviews?"+params.toString()));
+   if(!parsed||parsed.nextCursor===nextCursor)throw new Error("invalid-response");
+   setQueue(current=>{
+    const rows=new Map((current??[]).map(row=>[row.id,row]));
+    for(const row of parsed.items)rows.set(row.id,row);
+    return [...rows.values()];
+   });
+   setNextCursor(parsed.nextCursor);
+  }catch(error){setNotice(displayError(error));}
+  finally{setLoadingMore(false);}
+ }
  async function decide(action:"approve"|"request-changes"){
   if(!product||busy||product.publicationStatus!=="under_review")return;
   const why=reason.trim();
@@ -126,6 +145,7 @@ export function AdminProductReviewsLive({mode,id}:{mode:"queue"|"detail";id?:str
    <p className={styles.description}>آخرین به‌روزرسانی: {date(row.updatedAt)}</p>
    <Link className={styles.back} href={"/admin/product-review?id="+encodeURIComponent(row.id)}>بازکردن پرونده</Link>
   </article>)}</section>}
+  {load==="ready"&&mode==="queue"&&nextCursor&&<div className={styles.actions}><button className={styles.refresh} disabled={loadingMore||busy} onClick={()=>void loadMore()}>{loadingMore?"در حال دریافت…":"بارگذاری موارد بیشتر"}</button></div>}
   {load==="ready"&&mode==="detail"&&product&&<section className={styles.list}>
    <article className={styles.card}>
     <div className={styles.cardHead}><div><h2>{product.title}</h2><p>{product.category??"دسته ثبت نشده"} · نسخهٔ {number(product.version)} · {date(product.updatedAt)}</p></div><span className={styles.badge}>{statuses[product.publicationStatus]}</span></div>
