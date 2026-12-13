@@ -63,7 +63,8 @@ function Navigation(){return <nav className={styles.navigation} aria-label="من
  </nav>;}
 export function ArtistOrdersLive(){
  const [orders,setOrders]=useState<ArtistOrder[]|null>(null),[page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);
- const [filter,setFilter]=useState<"all"|ArtistOrderStatus>("all"),[error,setError]=useState(""),[retry,setRetry]=useState(0),[loadingMore,setLoadingMore]=useState(false);\n const [selected,setSelected]=useState<string|null>(null);
+ const [filter,setFilter]=useState<"all"|ArtistOrderStatus>("all"),[error,setError]=useState(""),[retry,setRetry]=useState(0),[loadingMore,setLoadingMore]=useState(false);
+ const [selected,setSelected]=useState<string|null>(null);
  useEffect(()=>{const controller=new AbortController();setOrders(null);setError("");setPage(1);
   void requestArtistOrders(1,controller.signal).then(result=>{if(!controller.signal.aborted){setOrders(result.items);setHasMore(result.hasMore);}}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"دریافت سفارش‌ها انجام نشد.");});
   return()=>controller.abort();
