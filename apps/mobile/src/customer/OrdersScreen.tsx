@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, BackHandler, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { ApiError } from "../api/client";
 import { CustomerAccess } from "./CustomerAccount";
-import { readOrder, readOrders, orderStatusLabels, paymentStatusLabels, preparationStatusLabels, shipmentIssueLabels, type CustomerOrder, type OrderPage, type ShipmentIssue } from "./orders";
+import { readOrder, readOrderImage, readOrders, orderStatusLabels, paymentStatusLabels, preparationStatusLabels, shipmentIssueLabels, type CustomerOrder, type OrderPage, type ShipmentIssue } from "./orders";
 import { Action, commerce as s, persian } from "./CommerceUI";
 import { toman } from "./catalog";
 import { canCancelReservation, cancelReservation } from "./cancellation";
@@ -114,9 +114,29 @@ function OrderDetail({ token, id, onUnauthorized }: { token: string; id: string;
           </> : null}
         </View> : null}
       </View>)}
-      {order.items.map(item => <View key={item.productId} style={s.card}><Text style={s.title}>{item.title}</Text><Text style={s.muted}>تعداد: {persian(item.quantity)}</Text><Text style={s.price}>{toman(item.lineSubtotalToman)}</Text></View>)}
+      {order.items.map(item => <View key={item.productId} style={s.card}>{item.imageIds[0] ? <OrderItemImage token={token} orderId={order.id} imageId={item.imageIds[0]} onUnauthorized={onUnauthorized} /> : null}<Text style={s.title}>{item.title}</Text><Text style={s.muted}>تعداد: {persian(item.quantity)}</Text><Text style={s.price}>{toman(item.lineSubtotalToman)}</Text></View>)}
       <View style={s.note}><Text style={s.title}>آدرس ثبت‌شده سفارش</Text><Text style={s.text}>{order.shippingAddress.recipientName}</Text><Text style={s.text}>{order.shippingAddress.province}، {order.shippingAddress.city}</Text><Text style={s.text}>{order.shippingAddress.fullAddress}</Text><Text style={s.text}>کد پستی: {persian(order.shippingAddress.postalCode)}</Text><Text style={s.text}>{persian(order.shippingAddress.recipientPhone)}</Text></View>
       <View style={s.card}><Text style={s.title}>خلاصه پرداخت</Text><Text style={s.text}>{paymentStatusLabels[order.paymentStatus]}</Text><Text style={s.price}>جمع کالاها: {toman(order.subtotalToman)}</Text></View>
     </> : null}
   </ScrollView>;
+}
+
+function OrderItemImage({ token, orderId, imageId, onUnauthorized }: { token: string; orderId: string; imageId: string; onUnauthorized: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setUrl(null); setFailed(false);
+    void readOrderImage(token, orderId, imageId, controller.signal).then(value => {
+      if (!controller.signal.aborted) setUrl(value);
+    }).catch(reason => {
+      if (controller.signal.aborted) return;
+      if (reason instanceof ApiError && reason.status === 401) onUnauthorized();
+      setFailed(true);
+    });
+    return () => controller.abort();
+  }, [token, orderId, imageId, onUnauthorized]);
+  if (!url && !failed) return <View style={{ minHeight: 140, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color="#07858f" /></View>;
+  if (!url || failed) return <Text style={s.muted}>تصویر این کالا در دسترس نیست.</Text>;
+  return <Image accessibilityLabel="تصویر ثبت‌شدهٔ کالا در سفارش" source={{ uri: url }} resizeMode="cover" onError={() => setFailed(true)} style={{ width: "100%", height: 180, borderRadius: 8, backgroundColor: "#f2f5f5", marginBottom: 10 }} />;
 }
