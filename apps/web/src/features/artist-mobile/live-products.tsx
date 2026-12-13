@@ -41,6 +41,18 @@ function ProductPhoto({product}:{product:ArtistProduct}){
   },[product.id,imageId]);
   return <div className={styles.photo}>{url?<img src={url} alt={product.title} referrerPolicy="no-referrer"/>:<span className={styles.icon} aria-hidden="true">image</span>}</div>;
 }
+function ProductGalleryImage({productId,imageId,index}:{productId:string;imageId:string;index:number}){
+  const [url,setUrl]=useState<string|null>(null);
+  useEffect(()=>{
+    const controller=new AbortController();setUrl(null);
+    void fetch("/api/artist/products/"+productId+"/images/"+imageId,{signal:controller.signal,cache:"no-store"})
+      .then(async response=>{if(!response.ok)throw Error("image-unavailable");return response.json();})
+      .then(value=>{if(!controller.signal.aborted&&value&&typeof value.url==="string"&&/^https:\/\//.test(value.url))setUrl(value.url);})
+      .catch(()=>{if(!controller.signal.aborted)setUrl(null);});
+    return()=>controller.abort();
+  },[productId,imageId]);
+  return <div className={styles.galleryImage}>{url?<img src={url} alt={"تصویر "+number.format(index+1)} referrerPolicy="no-referrer"/>:<span className={styles.icon} aria-hidden="true">image</span>}</div>;
+}
 export function ArtistProductsListLive(){
   const [products,setProducts]=useState<ArtistProduct[]|null>(null);
   const [error,setError]=useState(""),[retry,setRetry]=useState(0),[query,setQuery]=useState(""),[filter,setFilter]=useState("all");
@@ -84,15 +96,16 @@ export function ArtistProductsListLive(){
 export function ArtistProductEditorLive({id}:{id:string}){
   const isNew=id==="";
   const [product,setProduct]=useState<ArtistProduct|null>(null),[ready,setReady]=useState(isNew);
+  const [galleryDraft,setGalleryDraft]=useState<string[]>([]);
   const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[category,setCategory]=useState(""),[price,setPrice]=useState(""),[stock,setStock]=useState("0");
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[retry,setRetry]=useState(0);
   const lock=useRef(false);
   useEffect(()=>{
     if(isNew)return;
     if(!isUuid(id)){setReady(false);setError("شناسه محصول معتبر نیست.");return;}
-    const controller=new AbortController();setReady(false);setProduct(null);setError("");setMessage("");
+    const controller=new AbortController();setReady(false);setProduct(null);setGalleryDraft([]);setError("");setMessage("");
     void requestArtistProduct("/api/artist/products/"+id,parseArtistProduct,{signal:controller.signal})
-      .then(item=>{if(controller.signal.aborted)return;setProduct(item);setTitle(item.title);setDescription(item.description??"");setCategory(item.category??"");setPrice(item.priceToman);setStock(String(item.stockQuantity));setReady(true);})
+      .then(item=>{if(controller.signal.aborted)return;setProduct(item);setGalleryDraft(item.imageIds);setTitle(item.title);setDescription(item.description??"");setCategory(item.category??"");setPrice(item.priceToman);setStock(String(item.stockQuantity));setReady(true);})
       .catch(e=>{if(!controller.signal.aborted)setError(errorText(e));});
     return()=>controller.abort();
   },[id,isNew,retry]);
@@ -105,7 +118,7 @@ export function ArtistProductEditorLive({id}:{id:string}){
         action({...(isNew?{}:{version:product?.version}),title:name,description:description.trim()||null,category:category.trim()||null,priceToman:amount},isNew?"POST":"PATCH"));
       if(isNew){window.location.assign("/artist-mobile/product-editor?id="+result.id);return;}
       if(result.id!==id)throw Error("هویت محصول در پاسخ سرور تغییر کرده است.");
-      setProduct(result);setTitle(result.title);setDescription(result.description??"");setCategory(result.category??"");setPrice(result.priceToman);setStock(String(result.stockQuantity));
+      setProduct(result);setGalleryDraft(result.imageIds);setTitle(result.title);setDescription(result.description??"");setCategory(result.category??"");setPrice(result.priceToman);setStock(String(result.stockQuantity));
       setMessage("تغییرات محصول از سرور تأیید شد.");
     }catch(e){setReady(false);setProduct(null);setError(errorText(e));}
     finally{lock.current=false;setBusy(false);}
@@ -145,7 +158,26 @@ export function ArtistProductEditorLive({id}:{id:string}){
       if(!isUuid(result?.id)||result?.version!==product.version+1)throw Error("پاسخ ثبت تصویر معتبر نیست.");
       const fresh=await requestArtistProduct("/api/artist/products/"+id,parseArtistProduct);
       if(fresh.id!==id||fresh.version!==result.version||!fresh.imageIds.includes(result.id))throw Error("تصویر در خواندن مجدد ثبت نشده است.");
-      setProduct(fresh);setMessage("تصویر محصول ثبت و از سرور تأیید شد.");
+      setProduct(fresh);setGalleryDraft(fresh.imageIds);setMessage("تصویر محصول ثبت و از سرور تأیید شد.");
+    }catch(e){setReady(false);setProduct(null);setError(errorText(e));}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function saveGallery(){
+    if(!product||!ready||lock.current||!galleryDirty)return;
+    if(dirty){setError("ابتدا تغییرات اطلاعات محصول را ذخیره کنید.");return;}
+    lock.current=true;setBusy(true);setError("");setMessage("");
+    try{
+      const response=await fetch("/api/artist/products/"+id+"/images",{
+        ...action({version:product.version,imageIds:galleryDraft},"PATCH"),cache:"no-store"
+      });
+      if(!response.ok)throw Error(response.status===409?"نسخه محصول یا گالری تغییر کرده است؛ دوباره دریافت کنید.":"ثبت ترتیب گالری تأیید نشد.");
+      const result=await response.json();
+      if(result?.version!==product.version+1||JSON.stringify(result?.imageIds)!==JSON.stringify(galleryDraft))
+        throw Error("پاسخ ثبت گالری معتبر نیست.");
+      const fresh=await requestArtistProduct("/api/artist/products/"+id,parseArtistProduct);
+      if(fresh.id!==id||fresh.version!==result.version||JSON.stringify(fresh.imageIds)!==JSON.stringify(galleryDraft))
+        throw Error("ترتیب گالری در خواندن مجدد تأیید نشد.");
+      setProduct(fresh);setGalleryDraft(fresh.imageIds);setMessage("ترتیب تصاویر ثبت و از سرور تأیید شد.");
     }catch(e){setReady(false);setProduct(null);setError(errorText(e));}
     finally{lock.current=false;setBusy(false);}
   }
@@ -166,6 +198,7 @@ export function ArtistProductEditorLive({id}:{id:string}){
   }
   const editable=!!product&&["draft","changes_requested","approved"].includes(product.publicationStatus);
   const dirty=!!product&&(title.trim()!==product.title||(description.trim()||null)!==product.description||(category.trim()||null)!==product.category||digits(price.trim())!==product.priceToman);
+  const galleryDirty=!!product&&JSON.stringify(galleryDraft)!==JSON.stringify(product.imageIds);
   return <main className={styles.page} dir="rtl" lang="fa" data-node-id="840:155">
     <header className={styles.header}><Link href="/artist-mobile/products" aria-label="بازگشت به محصولات" className={styles.back}><span className={styles.icon} aria-hidden="true">arrow_forward</span></Link><h1>{isNew?"افزودن محصول":"مدیریت محصول"}</h1><p>{isNew?"اطلاعات اثر را ثبت کنید":"اطلاعات ثبت‌شده محصول"}</p></header>
     <div className={styles.workspace}>
@@ -177,18 +210,32 @@ export function ArtistProductEditorLive({id}:{id:string}){
         <label>دسته هنری<input maxLength={200} disabled={busy||(!isNew&&!editable)} value={category} onChange={e=>setCategory(e.target.value)}/></label>
         <label>توضیحات<textarea maxLength={20000} rows={3} disabled={busy||(!isNew&&!editable)} value={description} onChange={e=>setDescription(e.target.value)}/></label>
         <label>قیمت فروش (تومان)<input inputMode="numeric" required disabled={busy||(!isNew&&!editable)} value={price} onChange={e=>setPrice(e.target.value)}/></label>
-        {(isNew||editable)&&<button className={styles.primary} disabled={busy||(!isNew&&!dirty)} type="submit">{isNew?"ذخیره پیش‌نویس":"ذخیره تغییرات"}</button>}
+        {(isNew||editable)&&<button className={styles.primary} disabled={busy||galleryDirty||(!isNew&&!dirty)} type="submit">{isNew?"ذخیره پیش‌نویس":"ذخیره تغییرات"}</button>}
       </form>
       {product&&<><p className={styles.state}>وضعیت: {statuses[product.publicationStatus]}</p>
         <section className={styles.form}><h2>تصاویر محصول</h2>
           <p>{number.format(product.imageIds.length)} تصویر ثبت‌شده</p>
-          <label>افزودن تصویر<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||!editable||dirty||product.imageIds.length>=8} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void uploadImage(file);}}/></label>
-          {dirty&&<p>پیش از افزودن تصویر، تغییرات متن و قیمت را ذخیره کنید.</p>}
+          {galleryDraft.length>0?<div className={styles.galleryList} aria-label="ترتیب تصاویر گالری">
+            {galleryDraft.map((imageId,index)=><article className={styles.galleryItem} key={imageId}>
+              <ProductGalleryImage productId={product.id} imageId={imageId} index={index}/>
+              <div className={styles.galleryControls}>
+                <span>{index===0?"تصویر روی جلد":"تصویر "+number.format(index+1)}</span>
+                <div>
+                  <button type="button" aria-label={"انتقال تصویر "+number.format(index+1)+" به ابتدای گالری"} disabled={busy||!editable||dirty||index===0} onClick={()=>setGalleryDraft(current=>{const next=[...current];const [moved]=next.splice(index,1);next.unshift(moved);return next;})}>ابتدای گالری</button>
+                  <button type="button" aria-label={"حذف تصویر "+number.format(index+1)+" از گالری"} disabled={busy||!editable||dirty} onClick={()=>{if(window.confirm("تصویر از گالری محصول جدا شود؟ فایل و سابقهٔ آن حذف نمی‌شود."))setGalleryDraft(current=>current.filter((_,position)=>position!==index));}}>حذف از گالری</button>
+                </div>
+              </div>
+            </article>)}
+          </div>:<p>برای این محصول تصویری ثبت نشده است.</p>}
+          <button type="button" className={styles.gallerySave} disabled={busy||!editable||dirty||!galleryDirty} onClick={()=>void saveGallery()}>{busy&&galleryDirty?"در حال ثبت گالری…":"ثبت ترتیب و تصاویر گالری"}</button>
+          <p className={styles.hint}>تصویر اول، تصویر روی جلد است. جداکردن تصویر از گالری، فایل و سابقهٔ بررسی را حذف نمی‌کند.</p>
+          <label>افزودن تصویر<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||!editable||dirty||galleryDirty||product.imageIds.length>=8} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void uploadImage(file);}}/></label>
+          {dirty&&<p>پیش از مدیریت تصاویر، تغییرات متن و قیمت را ذخیره کنید.</p>}
         </section>
         <form className={styles.form} onSubmit={updateInventory}><h2>موجودی</h2><label>موجودی قابل فروش<input inputMode="numeric" disabled={busy} value={stock} onChange={e=>setStock(e.target.value)}/></label><button disabled={busy||product.stockQuantity===Number(digits(stock))||product.inventoryVersion>=2147483647} type="submit">ثبت موجودی</button></form>
         <section className={styles.form}><h2>بررسی و انتشار</h2><p>ثبت پیش‌نویس، بررسی انسانی و انتشار مراحل مستقل هستند.</p>
-          {["draft","changes_requested"].includes(product.publicationStatus)&&<button disabled={busy||dirty||product.version>=2147483647} onClick={()=>void transition("submit")}>ارسال برای بررسی</button>}
-          {product.publicationStatus==="approved"&&<button disabled={busy||dirty||product.version>=2147483647} onClick={()=>void transition("publish")}>انتشار محصول تأییدشده</button>}
+          {["draft","changes_requested"].includes(product.publicationStatus)&&<button disabled={busy||dirty||galleryDirty||product.version>=2147483647} onClick={()=>void transition("submit")}>ارسال برای بررسی</button>}
+          {product.publicationStatus==="approved"&&<button disabled={busy||dirty||galleryDirty||product.version>=2147483647} onClick={()=>void transition("publish")}>انتشار محصول تأییدشده</button>}
           {dirty&&<p>ابتدا تغییرات را ذخیره کنید.</p>}
         </section></>}
       <p className={styles.hint}>تصاویر فقط از رسانه معتبر محصول نمایش داده می‌شوند؛ تصویر نمونه استفاده نمی‌شود.</p></>}
