@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./live-assignments.module.css";
 
 type Status="assigned"|"accepted"|"declined"|"scheduled"|"in_progress"|"submitted"|"changes_requested"|"completed";
-type Execution={status:Status;version:number;scheduledStart:string|null;scheduledEnd:string|null;scheduleSummary:string|null;progressSummary:string|null;submissionSummary:string|null;reviewSummary:string|null;updatedAt:string};
+type Execution={status:Status;version:number;scheduledStart:string|null;scheduledEnd:string|null;scheduleSummary:string|null;progressSummary:string|null;submissionSummary:string|null;reviewSummary:string|null;updatedAt:string;files:UploadedFile[]};
 type Assignment={id:string;requestId:string;serviceId:string|null;title:string;description:string;commandVersion:number;status:Status;responseSummary:string|null;assignedAt:string;execution:Execution|null};
 type Page={page:number;pageSize:number;hasMore:boolean;items:Assignment[]};
+type UploadedFile={id:string;label:string;contentType:string;byteLength:number;sha256:string;uploadedExecutionVersion:number;createdAt:string};
 type Mode="list"|"detail"|"execution";
 type LoadState="loading"|"ready"|"empty"|"unauthorized"|"missing"|"error";
 
@@ -18,21 +19,23 @@ function parseAssignment(v:unknown):Assignment|null{
   let execution:Execution|null=null;
   if(v.execution!==null){
     if(!record(v.execution)||!status(v.execution.status)||typeof v.execution.version!=="number"||!Number.isSafeInteger(v.execution.version)||
-      typeof v.execution.updatedAt!=="string"||!Number.isFinite(new Date(v.execution.updatedAt).getTime()))return null;
+      typeof v.execution.updatedAt!=="string"||!Number.isFinite(new Date(v.execution.updatedAt).getTime())||!Array.isArray(v.execution.files))return null;
     const e=v.execution;
+    const files=(e.files as unknown[]).map((file:unknown)=>parseUploadedFile(file));if(files.some(file=>file===null))return null;
     const nullable=(x:unknown)=>x===null||typeof x==="string";
     if(!nullable(e.scheduledStart)||!nullable(e.scheduledEnd)||!nullable(e.scheduleSummary)||!nullable(e.progressSummary)||!nullable(e.submissionSummary)||!nullable(e.reviewSummary))return null;
-    execution={status:e.status as Status,version:e.version as number,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt as string};
+    execution={status:e.status as Status,version:e.version as number,scheduledStart:e.scheduledStart as string|null,scheduledEnd:e.scheduledEnd as string|null,scheduleSummary:e.scheduleSummary as string|null,progressSummary:e.progressSummary as string|null,submissionSummary:e.submissionSummary as string|null,reviewSummary:e.reviewSummary as string|null,updatedAt:e.updatedAt as string,files:files as UploadedFile[]};
   }
   if(v.serviceId!==null&&typeof v.serviceId!=="string")return null;
   if(v.responseSummary!==null&&typeof v.responseSummary!=="string")return null;
   return {id:v.id,requestId:v.requestId,serviceId:v.serviceId as string|null,title:v.title,description:v.description,commandVersion:v.commandVersion,status:v.status,responseSummary:v.responseSummary as string|null,assignedAt:v.assignedAt,execution};
 }
 function parseExecution(v:unknown):Execution|null{
-  if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime()))return null;
+  if(!record(v)||!status(v.status)||typeof v.version!=="number"||!Number.isSafeInteger(v.version)||typeof v.updatedAt!=="string"||!Number.isFinite(new Date(v.updatedAt).getTime())||!Array.isArray(v.files))return null;
   const nullable=(x:unknown)=>x===null||typeof x==="string";
   if(!nullable(v.scheduledStart)||!nullable(v.scheduledEnd)||!nullable(v.scheduleSummary)||!nullable(v.progressSummary)||!nullable(v.submissionSummary)||!nullable(v.reviewSummary))return null;
-  return {status:v.status as Status,version:v.version as number,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt as string};
+  const files=(v.files as unknown[]).map((file:unknown)=>parseUploadedFile(file));if(files.some(file=>file===null))return null;
+  return {status:v.status as Status,version:v.version as number,scheduledStart:v.scheduledStart as string|null,scheduledEnd:v.scheduledEnd as string|null,scheduleSummary:v.scheduleSummary as string|null,progressSummary:v.progressSummary as string|null,submissionSummary:v.submissionSummary as string|null,reviewSummary:v.reviewSummary as string|null,updatedAt:v.updatedAt as string,files:files as UploadedFile[]};
 }
 function parsePage(v:unknown):Page|null{
   if(!record(v)||typeof v.page!=="number"||typeof v.pageSize!=="number"||typeof v.hasMore!=="boolean"||!Array.isArray(v.items))return null;
@@ -40,6 +43,17 @@ function parsePage(v:unknown):Page|null{
   return {page:v.page,pageSize:v.pageSize,hasMore:v.hasMore,items:items as Assignment[]};
 }
 const statusLabels:Record<Status,string>={assigned:"در انتظار پاسخ",accepted:"پذیرفته‌شده",declined:"ردشده",scheduled:"زمان‌بندی‌شده",in_progress:"در حال اجرا",submitted:"تحویل‌شده برای بررسی",changes_requested:"نیازمند اصلاح",completed:"تکمیل‌شده"};
+function parseUploadedFile(v:unknown):UploadedFile|null{
+  if(!record(v)||typeof v.id!=="string"||typeof v.label!=="string"||typeof v.contentType!=="string"||typeof v.sha256!=="string"||
+    typeof v.byteLength!=="number"||!Number.isSafeInteger(v.byteLength)||v.byteLength<1||typeof v.uploadedExecutionVersion!=="number"||
+    !Number.isSafeInteger(v.uploadedExecutionVersion)||typeof v.createdAt!=="string"||!Number.isFinite(new Date(v.createdAt).getTime()))return null;
+  return {id:v.id,label:v.label,contentType:v.contentType,sha256:v.sha256,byteLength:v.byteLength,uploadedExecutionVersion:v.uploadedExecutionVersion,createdAt:v.createdAt};
+}
+function encodeBase64(bytes:Uint8Array){
+  let binary="";
+  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+  return btoa(binary);
+}
 const numberFa=(n:number)=>new Intl.NumberFormat("fa-IR").format(n);
 function dateFa(v:string){const d=new Date(v);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"medium",timeStyle:"short"}).format(d):"—";}
 function toIso(local:string){const d=new Date(local);return Number.isFinite(d.getTime())?d.toISOString():null;}
@@ -58,6 +72,9 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
   const [scheduleSummary,setScheduleSummary]=useState("");
   const [progressSummary,setProgressSummary]=useState("");
   const [reload,setReload]=useState(0);
+  const [uploadedFiles,setUploadedFiles]=useState<UploadedFile[]>([]);
+  const [pendingUpload,setPendingUpload]=useState<{file:File;key:string}|null>(null);
+  const fileInput=useRef<HTMLInputElement|null>(null);
 
   const load=useCallback(async()=>{
     setState("loading");setNotice("");
@@ -72,7 +89,7 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
         setItems(parsed.items);setHasMore(parsed.hasMore);setState(parsed.items.length?"ready":"empty");
       }else{
         const parsed=parseAssignment(body);if(!parsed){setState("error");return;}
-        setAssignment(parsed);setState("ready");
+        setAssignment(parsed);if(parsed.execution)setUploadedFiles(parsed.execution.files);setState("ready");
       }
     }catch{setState("error");}
   },[mode,id,page,reload]);
@@ -93,7 +110,7 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
         else {setNotice("پاسخ سرور معتبر نبود.");}
       }else{
         const parsed=parseExecution(responseBody);
-        if(parsed&&assignment){setAssignment({...assignment,execution:parsed});setNotice("تغییر ثبت شد.");}
+        if(parsed&&assignment){setAssignment({...assignment,execution:parsed});setUploadedFiles(parsed.files);setNotice("تغییر ثبت شد.");}
         else {setNotice("پاسخ سرور معتبر نبود.");}
       }
     }catch{setNotice("ارتباط با سرویس برقرار نشد.");}
@@ -109,9 +126,40 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
   }
   async function progress(action:"start"|"update"|"submit"){
     const e=assignment?.execution;if(!e)return;
-    await send("execution",{version:e.version,action,summary:progressSummary.trim()});
+    await send("execution",{version:e.version,action,summary:progressSummary.trim(),...(action==="submit"?{fileIds:uploadedFiles.map(file=>file.id)}:{})});
   }
 
+  async function uploadSelected(){
+    const current=assignment,selection=pendingUpload;
+    if(!current?.execution||current.execution.status!=="in_progress"||!selection)return;
+    if(uploadedFiles.length>=8){setNotice("برای هر گزارش حداکثر ۸ فایل قابل پیوست است.");return;}
+    const {file,key}=selection;
+    const image=["image/png","image/jpeg","image/webp"].includes(file.type);
+    const isText=file.type==="text/plain"||file.name.toLowerCase().endsWith(".txt");
+    if((!image&&!isText)||file.size<1||file.size>(image?5*1024*1024:1024*1024)||file.name.length>200){
+      setNotice("فقط تصویر PNG/JPEG/WebP تا ۵ مگابایت یا فایل متنی تا ۱ مگابایت قابل ارسال است.");return;
+    }
+    setBusy(true);setNotice("");
+    try{
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const response=await fetch(`/api/service-partner/assignments/${current.id}/files`,{
+        method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({version:current.execution.version,idempotencyKey:key,kind:image?"image":"text",label:file.name,base64:encodeBase64(bytes)})
+      });
+      if(response.status===409){setNotice("نسخهٔ اجرا تغییر کرده است؛ اطلاعات تازه دریافت شد.");await load();return;}
+      if(response.status===401||response.status===403){setState("unauthorized");return;}
+      if(!response.ok){setNotice("بارگذاری انجام نشد؛ فایل یا دسترسی را بررسی کن.");return;}
+      const body:unknown=await response.json();
+      if(!record(body)||typeof body.version!=="number"||!Number.isSafeInteger(body.version)){setNotice("پاسخ بارگذاری معتبر نبود.");return;}
+      const parsed=parseUploadedFile(body.file);
+      if(!parsed){setNotice("اطلاعات فایل برگشتی معتبر نبود.");return;}
+      setAssignment({...current,execution:{...current.execution,version:body.version as number}});
+      setUploadedFiles(items=>items.some(item=>item.id===parsed.id)?items:[...items,parsed]);
+      setPendingUpload(null);if(fileInput.current)fileInput.current.value="";
+      setNotice("فایل خصوصی به درخواست پیوست شد.");
+    }catch{setNotice("پاسخ بارگذاری دریافت نشد؛ با همان فایل دوباره تلاش کن.");}
+    finally{setBusy(false);}
+  }
   return <main className={styles.page} dir="rtl" lang="fa-IR">
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>خانه نگارین / همکار خدمات</p><h1>{mode==="list"?"درخواست‌های تخصیص‌یافته":mode==="execution"?"برنامه و اجرای خدمت":"جزئیات درخواست"}</h1>
@@ -147,8 +195,14 @@ export function ServicePartnerAssignmentsLive({mode,id=""}:{mode:Mode;id?:string
         <h2>ثبت پیشرفت یا تحویل گزارش متنی</h2>{assignment.execution.scheduledStart&&<p>شروع: {dateFa(assignment.execution.scheduledStart)} — پایان: {dateFa(assignment.execution.scheduledEnd??"")}</p>}
         {assignment.execution.reviewSummary&&<p className={styles.summary}>بازخورد نگارین: {assignment.execution.reviewSummary}</p>}
         <label>گزارش<textarea maxLength={2000} value={progressSummary} onChange={e=>setProgressSummary(e.target.value)}/></label>
+        {assignment.execution.status==="in_progress"&&<div className={styles.attachments}>
+          <label>پیوست خصوصی برای گزارش<input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,text/plain,.txt" disabled={busy||uploadedFiles.length>=8} onChange={e=>{const file=e.target.files?.[0];if(file)setPendingUpload({file,key:crypto.randomUUID()});}}/></label>
+          {pendingUpload&&<div className={styles.actions}><span>{pendingUpload.file.name} · {numberFa(pendingUpload.file.size)} بایت</span><button disabled={busy} onClick={()=>void uploadSelected()}>بارگذاری فایل</button></div>}
+          {uploadedFiles.length>0&&<ul>{uploadedFiles.map(file=><li key={file.id}>{file.label} · {numberFa(file.byteLength)} بایت</li>)}</ul>}
+          <p>تا ۸ فایل؛ تصویر حداکثر ۵ مگابایت و متن حداکثر ۱ مگابایت. فایل‌ها خصوصی هستند.</p>
+        </div>}
         <div className={styles.actions}>{assignment.execution.status!=="in_progress"&&<button disabled={busy||!progressSummary.trim()} onClick={()=>void progress("start")}>شروع اجرا</button>}
-        {assignment.execution.status==="in_progress"&&<><button disabled={busy||!progressSummary.trim()} onClick={()=>void progress("update")}>ثبت پیشرفت</button><button disabled={busy||!progressSummary.trim()} onClick={()=>void progress("submit")}>تحویل گزارش متنی</button></>}</div>
+        {assignment.execution.status==="in_progress"&&<><button disabled={busy||!progressSummary.trim()} onClick={()=>void progress("update")}>ثبت پیشرفت</button><button disabled={busy||!progressSummary.trim()} onClick={()=>void progress("submit")}>تحویل گزارش با {numberFa(uploadedFiles.length)} پیوست</button></>}</div>
       </section>}
       {assignment.execution&&<section className={styles.panel}><h2>وضعیت اجرا</h2><p>{statusLabels[assignment.execution.status]}</p>{assignment.execution.progressSummary&&<p>آخرین پیشرفت: {assignment.execution.progressSummary}</p>}{assignment.execution.submissionSummary&&<p>گزارش تحویل‌شده: {assignment.execution.submissionSummary}</p>}</section>}
     </div>}
