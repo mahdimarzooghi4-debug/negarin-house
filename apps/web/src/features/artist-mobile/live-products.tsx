@@ -221,7 +221,7 @@ export function ArtistProductEditorLive({id}:{id:string}){
               <div className={styles.galleryControls}>
                 <span>{index===0?"تصویر روی جلد":"تصویر "+number.format(index+1)}</span>
                 <div>
-                  <button type="button" aria-label={"انتقال تصویر "+number.format(index+1)+" به ابتدای گالری"} disabled={busy||!editable||dirty||index===0} onClick={()=>setGalleryDraft(current=>{const next=[...current];const [moved]=next.splice(index,1);next.unshift(moved);return next;})}>ابتدای گالری</button>
+                  <button type="button" aria-label={"انتقال تصویر "+number.format(index+1)+" به ابتدای گالری"} disabled={busy||!editable||dirty||index===0} onClick={()=>setGalleryDraft(current=>{const next=[...current];const moved=next.splice(index,1)[0];if(moved!==undefined)next.unshift(moved);return next;})}>ابتدای گالری</button>
                   <button type="button" aria-label={"حذف تصویر "+number.format(index+1)+" از گالری"} disabled={busy||!editable||dirty} onClick={()=>{if(window.confirm("تصویر از گالری محصول جدا شود؟ فایل و سابقهٔ آن حذف نمی‌شود."))setGalleryDraft(current=>current.filter((_,position)=>position!==index));}}>حذف از گالری</button>
                 </div>
               </div>
