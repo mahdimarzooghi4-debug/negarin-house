@@ -1,7 +1,7 @@
 import {isUuid} from "../corporate-buyer/live-data";
 
 export type ArtistProduct={
-  id:string;title:string;description:string|null;category:string|null;priceToman:string;
+  id:string;title:string;description:string|null;category:string|null;dimensions:string|null;materials:string|null;weight:string|null;color:string|null;technique:string|null;careInstructions:string|null;priceToman:string;
   publicationStatus:"draft"|"under_review"|"changes_requested"|"approved"|"published";
   version:number;inventoryVersion:number;stockQuantity:number;availability:"in_stock"|"out_of_stock";
   archivedAt:string|null;updatedAt:string;imageIds:string[];
@@ -10,6 +10,7 @@ function record(value:unknown):Record<string,unknown>|null{
   return value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;
 }
 const states=new Set(["draft","under_review","changes_requested","approved","published"]);
+function optionalText(value:unknown,max:number):value is string|null|undefined{return value===undefined||value===null||typeof value==="string"&&value.length<=max&&!!value.trim();}
 function version(value:unknown){return Number.isInteger(value)&&Number(value)>=0&&Number(value)<=2147483647;}
 function canonicalDate(value:unknown){return typeof value==="string"&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString()===value;}
 export function parseArtistProduct(value:unknown):ArtistProduct|null{
@@ -17,6 +18,8 @@ export function parseArtistProduct(value:unknown):ArtistProduct|null{
   if(!p||!isUuid(p.id)||typeof p.title!=="string"||!p.title.trim()||
      !(p.description===null||typeof p.description==="string")||
      !(p.category===null||typeof p.category==="string")||
+     !optionalText(p.dimensions,500)||!optionalText(p.materials,500)||!optionalText(p.weight,200)||
+     !optionalText(p.color,200)||!optionalText(p.technique,500)||!optionalText(p.careInstructions,2000)||
      typeof p.priceToman!=="string"||!/^[1-9]\d{0,18}$/.test(p.priceToman)||
      BigInt(p.priceToman)>9223372036854775807n||
      !states.has(String(p.publicationStatus))||!version(p.version)||!version(p.inventoryVersion)||
@@ -26,6 +29,9 @@ export function parseArtistProduct(value:unknown):ArtistProduct|null{
      !Array.isArray(p.imageIds)||!p.imageIds.every(isUuid)||new Set(p.imageIds.map(x=>String(x).toLowerCase())).size!==p.imageIds.length)return null;
   return {
     id:p.id,title:p.title,description:p.description as string|null,category:p.category as string|null,
+    dimensions:(p.dimensions??null) as string|null,materials:(p.materials??null) as string|null,
+    weight:(p.weight??null) as string|null,color:(p.color??null) as string|null,
+    technique:(p.technique??null) as string|null,careInstructions:(p.careInstructions??null) as string|null,
     priceToman:p.priceToman,publicationStatus:p.publicationStatus as ArtistProduct["publicationStatus"],
     version:p.version as number,inventoryVersion:p.inventoryVersion as number,
     stockQuantity:p.stockQuantity as number,availability:p.availability as ArtistProduct["availability"],
