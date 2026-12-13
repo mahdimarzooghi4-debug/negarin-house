@@ -93,8 +93,8 @@ export function AdminShipmentIssuesLive(){
    if(r.status===401||r.status===403){setMessage("مجوز رسیدگی به پرونده‌ها در این نشست فعال نیست.");return;}
    const updated=r.ok?parseDetail(value):null;
    if(!updated){setMessage("ثبت اقدام انجام نشد. وضعیت تازهٔ پرونده را دریافت کنید.");setDetailLoad("error");return;}
-   setDetail(updated);setSummary("");setMessage("اقدام ثبت شد؛ هیچ بازپرداخت یا جابه‌جایی وجهی انجام نشده است.");
-   await loadPage();
+   setDetail(updated);setSummary("");
+   await loadPage();setMessage("اقدام ثبت شد؛ هیچ بازپرداخت یا جابه‌جایی وجهی انجام نشده است.");
   }catch{setMessage("ارتباط قطع شد؛ نتیجه را با تازه‌سازی پرونده بررسی کنید.");setDetailLoad("error");}
   finally{setBusy(false);}
  }
