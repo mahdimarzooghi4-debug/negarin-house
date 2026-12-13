@@ -54,7 +54,7 @@ describe("Product publication lifecycle HTTP", () => {
     expect((await artist(p.id, "submit", { version: 0 })).json().publicationStatus).toBe("under_review");
     const queue = await app.inject({ method: "GET", url: "/api/v1/admin/product-reviews", headers: reviewer });
     expect(queue.statusCode).toBe(200); expect(queue.headers["cache-control"]).toBe("no-store");
-    expect(queue.json().find((item: { id: string }) => item.id === p.id)).not.toHaveProperty("priceToman");
+    expect(queue.json().items.find((item: { id: string }) => item.id === p.id)).not.toHaveProperty("priceToman");
     const revision = await admin(p.id, "request-changes", { version: 1, reason: "شرح محصول را تکمیل کنید" });
     expect(revision.json().publicationStatus).toBe("changes_requested");
     const edit = await app.inject({ method: "PATCH", url: `/api/v1/artist/products/${p.id}`, headers: owner, payload: { description: "شرح کامل محصول" } });
