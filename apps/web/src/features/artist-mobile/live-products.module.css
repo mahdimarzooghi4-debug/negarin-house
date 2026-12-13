@@ -24,4 +24,12 @@
 .navigation{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(390px,100%);background:white;border-top:1px solid #e2e7eb;display:flex;align-items:center;justify-content:space-around;padding:12px 8px max(12px,env(safe-area-inset-bottom));z-index:5}
 .navigation a{display:flex;flex-direction:column;align-items:center;gap:5px;color:#718096;font-size:11px}.navigation a[aria-current="page"]{color:#041b65}
 .page button:disabled{opacity:.45;cursor:default}.page button:focus-visible,.page a:focus-visible,.page input:focus-visible,.page textarea:focus-visible{outline:2px solid #07858f;outline-offset:2px}
+.galleryList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.galleryItem{min-width:0;border:1px solid #e2e7eb;border-radius:12px;padding:8px;background:#fff}
+.galleryImage{width:100%;aspect-ratio:1/1;border-radius:8px;background:#f2f5f8;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#6b7280}
+.galleryImage img{width:100%;height:100%;object-fit:cover}
+.galleryControls{display:flex;flex-direction:column;gap:7px;margin-top:8px;font-size:11px;color:#304161}
+.galleryControls>div{display:flex;flex-direction:column;gap:6px}
+.form .galleryControls button{padding:7px 8px;font-size:11px;white-space:normal}
+.form .gallerySave{align-self:stretch;background:#eaf1f7;color:#041b65;border:1px solid #ccd7e2}
 @media(max-width:350px){.workspace{padding-right:12px;padding-left:12px}.top{gap:8px}.photo{width:70px;height:70px}.meta{font-size:11px}}
