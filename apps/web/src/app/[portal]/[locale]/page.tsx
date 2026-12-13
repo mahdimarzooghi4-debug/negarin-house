@@ -4,6 +4,7 @@ import { AdminSupportRelationshipReviewLive } from "../../../features/admin/live
 import { AdminSupportAllocationsLive } from "../../../features/admin/live-support-allocations";
 import { AdminServiceRequestsLive } from "../../../features/admin/live-service-requests";
 import { AdminFinanceOperationsLive } from "../../../features/admin/live-finance-operations";
+import { AdminDomesticFinanceLive } from "../../../features/admin/live-domestic-finance";
 import { AdminServiceEventMonitoringLive } from "../../../features/admin/live-service-event-monitoring";
 import { AdminServiceEventOperationsLive } from "../../../features/admin/live-service-event-operations";
 import { SupportingOrganizationSupportOperationsLive } from "../../../features/supporting-organization/live-support-operations";
@@ -63,6 +64,7 @@ export default async function LocalizedPortalPage({
   if(portal==="admin" && locale==="support-allocations") return <AdminSupportAllocationsLive id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
   if(portal==="admin" && ["service-requests","service-request-detail"].includes(locale)) return <AdminServiceRequestsLive id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
   if(portal==="admin" && locale==="finance") return <AdminFinanceOperationsLive />;
+  if(portal==="admin" && locale==="domestic-finance") return <AdminDomesticFinanceLive />;
   if(portal==="admin" && locale==="monitoring") return <AdminServiceEventMonitoringLive />;
   if(portal==="admin" && locale==="service-events") return <AdminServiceEventOperationsLive />;
 
