@@ -15,8 +15,7 @@ product version. Concurrent quantity writers cannot overwrite each other.
 A stock change and its durable inventory event commit in one database transaction.
 History stores actor, request ID, old/new quantity, revision, reason and timestamp.
 GET /api/v1/artist/products/:id/inventory-history returns the newest 100 events to the owner,
-without exposing internal actor IDs. Event revisions are unique per product; no history update
-or delete endpoint exists. SQL CHECK constraints keep persisted quantities nonnegative.
+without exposing internal actor IDs. Event revisions are unique per product; no history update or delete endpoint exists, and a database trigger rejects direct UPDATE/DELETE attempts. SQL CHECK constraints keep persisted quantities nonnegative.
 
 This is a manual stock ledger. Order reservation, overselling prevention, shipment deductions,
 cancellations and returns must be added with the order lifecycle. It is not an available-to-promise
