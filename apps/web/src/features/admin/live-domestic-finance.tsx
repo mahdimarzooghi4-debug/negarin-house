@@ -12,7 +12,6 @@ type State="loading"|"ready"|"empty"|"unauthorized"|"error";
 const holdsLabel:Record<Hold,string>={order_not_paid:"سفارش پرداخت‌نشده",payment_evidence_missing_or_inconsistent:"شواهد پرداخت ناقص یا ناسازگار",customer_receipt_missing:"تأیید دریافت مشتری ثبت نشده",shipment_issue_open:"مسئلهٔ ارسال باز",refund_review_pending:"بررسی بازپرداخت در انتظار",approved_refund_not_executed:"بازپرداخت تأییدشده اما اجرا‌نشده",financial_records_inconsistent:"مغایرت در سوابق مالی"};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const str=(v:unknown):v is string=>typeof v==="string";
-const nullable=(v:unknown):v is string|null=>v===null||typeof v==="string";
 const int=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 const decimal=(v:unknown):v is string=>typeof v==="string"&&/^(0|[1-9][0-9]*)$/.test(v);
 const iso=(v:unknown):v is string=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
