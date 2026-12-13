@@ -143,4 +143,24 @@ export class ProductImagesService {
         contentType: "image/webp", url: await this.storage.store.createReadUrl(image.objectKey), expiresInSeconds: 300 };
     } catch { throw new ServiceUnavailableException("image-storage-unavailable"); }
   }
+
+  async readForCustomerOrder(context: AuthorizationContext, orderId: string, imageId: string) {
+    if (context.activeRole !== "customer") throw new ForbiddenException();
+    const item = await this.db.customerOrderItem.findFirst({
+      where: { orderId, imageIds: { has: imageId }, order: { userId: context.userId } },
+      select: { productId: true }
+    });
+    if (!item) throw new NotFoundException();
+    // Historical access is bound to the exact order snapshot. The image may no
+    // longer be in the product's active gallery or public catalog.
+    const image = await this.db.productImage.findFirst({
+      where: { id: imageId, productId: item.productId },
+      select: { id: true, objectKey: true, width: true, height: true, byteLength: true }
+    });
+    if (!image) throw new NotFoundException();
+    try {
+      return { id: image.id, width: image.width, height: image.height, byteLength: image.byteLength,
+        contentType: "image/webp", url: await this.storage.store.createReadUrl(image.objectKey), expiresInSeconds: 300 };
+    } catch { throw new ServiceUnavailableException("image-storage-unavailable"); }
+  }
 }
