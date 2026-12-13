@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Header, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AuthorizationGuard, type AuthorizedRequest } from "./authorization.guard.js";
 import { parseArtistProductId } from "./artist-products.js";
-import { parsePublicationCommand, ProductPublicationService } from "./product-publication.js";
+import { parseProductReviewPage, parsePublicationCommand, ProductPublicationService } from "./product-publication.js";
 
 type Request = AuthorizedRequest & { id: string };
 
@@ -36,7 +36,7 @@ export class AdminProductReviewsController {
 
   @Get()
   @Header("Cache-Control", "no-store")
-  queue(@Req() req: Request) { return this.publication.queue(req.authorizationContext!); }
+  queue(@Req() req: Request,@Query() query:Record<string,unknown>) { return this.publication.queue(req.authorizationContext!,parseProductReviewPage(query)); }
 
   @Get(":id")
   @Header("Cache-Control", "no-store")
