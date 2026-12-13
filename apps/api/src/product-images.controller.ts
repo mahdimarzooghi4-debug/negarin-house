@@ -36,3 +36,16 @@ export class AdminProductImagesController {
     return this.images.read(request.authorizationContext!, parseArtistProductId(id), parseArtistProductId(imageId), true);
   }
 }
+
+@Controller("customer/orders")
+@UseGuards(AuthorizationGuard)
+export class CustomerOrderImagesController {
+  constructor(private readonly images: ProductImagesService) {}
+  @Get(":orderId/images/:imageId")
+  @Header("Cache-Control", "no-store")
+  readForOrder(@Req() request: AuthorizedRequest, @Param("orderId") orderId: string, @Param("imageId") imageId: string) {
+    return this.images.readForCustomerOrder(
+      request.authorizationContext!, parseArtistProductId(orderId), parseArtistProductId(imageId)
+    );
+  }
+}
