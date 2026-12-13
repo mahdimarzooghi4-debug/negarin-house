@@ -97,7 +97,7 @@ export function ArtistProductEditorLive({id}:{id:string}){
   const isNew=id==="";
   const [product,setProduct]=useState<ArtistProduct|null>(null),[ready,setReady]=useState(isNew);
   const [galleryDraft,setGalleryDraft]=useState<string[]>([]);
-  const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[category,setCategory]=useState(""),[price,setPrice]=useState(""),[stock,setStock]=useState("0");
+  const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[category,setCategory]=useState(""),[dimensions,setDimensions]=useState(""),[materials,setMaterials]=useState(""),[weight,setWeight]=useState(""),[color,setColor]=useState(""),[technique,setTechnique]=useState(""),[careInstructions,setCareInstructions]=useState(""),[price,setPrice]=useState(""),[stock,setStock]=useState("0");
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[retry,setRetry]=useState(0);
   const lock=useRef(false);
   useEffect(()=>{
@@ -105,20 +105,24 @@ export function ArtistProductEditorLive({id}:{id:string}){
     if(!isUuid(id)){setReady(false);setError("شناسه محصول معتبر نیست.");return;}
     const controller=new AbortController();setReady(false);setProduct(null);setGalleryDraft([]);setError("");setMessage("");
     void requestArtistProduct("/api/artist/products/"+id,parseArtistProduct,{signal:controller.signal})
-      .then(item=>{if(controller.signal.aborted)return;setProduct(item);setGalleryDraft(item.imageIds);setTitle(item.title);setDescription(item.description??"");setCategory(item.category??"");setPrice(item.priceToman);setStock(String(item.stockQuantity));setReady(true);})
+      .then(item=>{if(controller.signal.aborted)return;setProduct(item);setGalleryDraft(item.imageIds);setTitle(item.title);setDescription(item.description??"");setCategory(item.category??"");setDimensions(item.dimensions??"");setMaterials(item.materials??"");setWeight(item.weight??"");setColor(item.color??"");setTechnique(item.technique??"");setCareInstructions(item.careInstructions??"");setPrice(item.priceToman);setStock(String(item.stockQuantity));setReady(true);})
       .catch(e=>{if(!controller.signal.aborted)setError(errorText(e));});
     return()=>controller.abort();
   },[id,isNew,retry]);
   async function save(e:FormEvent){e.preventDefault();if(lock.current||!ready)return;
     const amount=digits(price.trim()),name=title.trim();
+    const specifications=[dimensions,materials,weight,color,technique,careInstructions].map(value=>value.trim()||null);
+    const limits=[500,500,200,200,500,2000];
+    if(specifications.some((value,index)=>value!==null&&value.length>limits[index])){setError("طول یکی از مشخصات اثر از حد مجاز بیشتر است.");return;}
     if(!name||name.length>200||!/^[1-9]\d{0,18}$/.test(amount)||BigInt(amount)>9223372036854775807n){setError("نام و قیمت معتبر وارد کنید.");return;}
     lock.current=true;setBusy(true);setError("");setMessage("");
     try{
       const result=await requestArtistProduct(isNew?"/api/artist/products":"/api/artist/products/"+id,parseArtistProduct,
-        action({...(isNew?{}:{version:product?.version}),title:name,description:description.trim()||null,category:category.trim()||null,priceToman:amount},isNew?"POST":"PATCH"));
+        action({...(isNew?{}:{version:product?.version}),title:name,description:description.trim()||null,category:category.trim()||null,
+          dimensions:specifications[0],materials:specifications[1],weight:specifications[2],color:specifications[3],technique:specifications[4],careInstructions:specifications[5],priceToman:amount},isNew?"POST":"PATCH"));
       if(isNew){window.location.assign("/artist-mobile/product-editor?id="+result.id);return;}
       if(result.id!==id)throw Error("هویت محصول در پاسخ سرور تغییر کرده است.");
-      setProduct(result);setGalleryDraft(result.imageIds);setTitle(result.title);setDescription(result.description??"");setCategory(result.category??"");setPrice(result.priceToman);setStock(String(result.stockQuantity));
+      setProduct(result);setGalleryDraft(result.imageIds);setTitle(result.title);setDescription(result.description??"");setCategory(result.category??"");setDimensions(result.dimensions??"");setMaterials(result.materials??"");setWeight(result.weight??"");setColor(result.color??"");setTechnique(result.technique??"");setCareInstructions(result.careInstructions??"");setPrice(result.priceToman);setStock(String(result.stockQuantity));
       setMessage("تغییرات محصول از سرور تأیید شد.");
     }catch(e){setReady(false);setProduct(null);setError(errorText(e));}
     finally{lock.current=false;setBusy(false);}
@@ -197,7 +201,9 @@ export function ArtistProductEditorLive({id}:{id:string}){
     finally{lock.current=false;setBusy(false);}
   }
   const editable=!!product&&["draft","changes_requested","approved"].includes(product.publicationStatus);
-  const dirty=!!product&&(title.trim()!==product.title||(description.trim()||null)!==product.description||(category.trim()||null)!==product.category||digits(price.trim())!==product.priceToman);
+  const dirty=!!product&&(title.trim()!==product.title||(description.trim()||null)!==product.description||(category.trim()||null)!==product.category||
+    (dimensions.trim()||null)!==product.dimensions||(materials.trim()||null)!==product.materials||(weight.trim()||null)!==product.weight||
+    (color.trim()||null)!==product.color||(technique.trim()||null)!==product.technique||(careInstructions.trim()||null)!==product.careInstructions||digits(price.trim())!==product.priceToman);
   const galleryDirty=!!product&&JSON.stringify(galleryDraft)!==JSON.stringify(product.imageIds);
   return <main className={styles.page} dir="rtl" lang="fa" data-node-id="840:155">
     <header className={styles.header}><Link href="/artist-mobile/products" aria-label="بازگشت به محصولات" className={styles.back}><span className={styles.icon} aria-hidden="true">arrow_forward</span></Link><h1>{isNew?"افزودن محصول":"مدیریت محصول"}</h1><p>{isNew?"اطلاعات اثر را ثبت کنید":"اطلاعات ثبت‌شده محصول"}</p></header>
@@ -209,6 +215,14 @@ export function ArtistProductEditorLive({id}:{id:string}){
         <label>نام محصول<input maxLength={200} required disabled={busy||(!isNew&&!editable)} value={title} onChange={e=>setTitle(e.target.value)}/></label>
         <label>دسته هنری<input maxLength={200} disabled={busy||(!isNew&&!editable)} value={category} onChange={e=>setCategory(e.target.value)}/></label>
         <label>توضیحات<textarea maxLength={20000} rows={3} disabled={busy||(!isNew&&!editable)} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+        <section className={styles.form} aria-labelledby="product-specifications-title"><h2 id="product-specifications-title">مشخصات اثر (اختیاری)</h2>
+          <label>ابعاد<input maxLength={500} disabled={busy||(!isNew&&!editable)} value={dimensions} onChange={e=>setDimensions(e.target.value)}/></label>
+          <label>جنس مواد<input maxLength={500} disabled={busy||(!isNew&&!editable)} value={materials} onChange={e=>setMaterials(e.target.value)}/></label>
+          <label>وزن<input maxLength={200} disabled={busy||(!isNew&&!editable)} value={weight} onChange={e=>setWeight(e.target.value)}/></label>
+          <label>رنگ<input maxLength={200} disabled={busy||(!isNew&&!editable)} value={color} onChange={e=>setColor(e.target.value)}/></label>
+          <label>تکنیک ساخت<input maxLength={500} disabled={busy||(!isNew&&!editable)} value={technique} onChange={e=>setTechnique(e.target.value)}/></label>
+          <label>راهنمای نگهداری<textarea maxLength={2000} rows={3} disabled={busy||(!isNew&&!editable)} value={careInstructions} onChange={e=>setCareInstructions(e.target.value)}/></label>
+        </section>
         <label>قیمت فروش (تومان)<input inputMode="numeric" required disabled={busy||(!isNew&&!editable)} value={price} onChange={e=>setPrice(e.target.value)}/></label>
         {(isNew||editable)&&<button className={styles.primary} disabled={busy||galleryDirty||(!isNew&&!dirty)} type="submit">{isNew?"ذخیره پیش‌نویس":"ذخیره تغییرات"}</button>}
       </form>
