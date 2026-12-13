@@ -14,4 +14,4 @@ An open issue blocks a new receipt pending support resolution. After receipt, da
 
 Validation: strict contract tests and PostgreSQL HTTP cover independent outcomes, roles/ownership, privacy, races, changed/stale commands, forgery, contradictory nonreceipt and rollback/retry for both audit tables. Full migration/security/lint/typecheck/build/browser CI required.
 
-Support resolution, additional complaint history/evidence, refunds, shipment correction, carrier integration and settlement remain later work. Gateway stays disabled by default. API-only draft; no UI binding, merge or deploy.
+Staff can review and resolve/reopen shipment complaints in the web operations panel. Additional complaint history/evidence, refunds, shipment correction, carrier integration and settlement remain later work. Gateway stays disabled by default. This UI/API integration awaits CI and review; no merge or deployment.
