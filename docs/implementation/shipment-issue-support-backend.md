@@ -11,4 +11,4 @@ Customer and owning Artist projections expose current status/revision and public
 
 Validation: strict contracts and PostgreSQL HTTP cover domain authorization, queue bounds, transitions/reopen, concurrency/replay, audit privacy, receipt gates and audit rollback. Full migration/security/lint/typecheck/build/browser CI required.
 
-API-only draft, no UI binding, merge or deployment. Attachments, additional issue history, actual finance refund review and settlement remain future work.
+The Staff web queue, detail history, status transitions and append-only action summary are bound to the existing API. It displays no customer phone/address, and status decisions do not issue refunds or move funds. Attachments, additional issue history, actual refund execution and settlement remain future work; CI and review are pending.
