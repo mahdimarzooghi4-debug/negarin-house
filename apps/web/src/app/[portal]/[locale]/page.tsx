@@ -1,6 +1,7 @@
 import { ServicePartnerAssignmentsLive } from "../../../features/service-partner/live-assignments";
 import { SupportingOrganizationReportingLive } from "../../../features/supporting-organization/live-reporting";
 import { AdminSupportRelationshipReviewLive } from "../../../features/admin/live-support-review";
+import { AdminSupportAllocationsLive } from "../../../features/admin/live-support-allocations";
 import { SupportingOrganizationSupportOperationsLive } from "../../../features/supporting-organization/live-support-operations";
 import CustomerMobileAccountLive from "../../../features/customer-mobile/live-account";
 import {ArtistProductsListLive,ArtistProductEditorLive} from "../../../features/artist-mobile/live-products";
@@ -52,6 +53,7 @@ export default async function LocalizedPortalPage({
   if(portal==="artist" && ["support-relationships","support-allocations"].includes(locale)) return <ArtistSupportLedgerLive mode={locale==="support-relationships"?"relationships":"allocations"} id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
   if(portal==="admin" && ["support-report","support-activity"].includes(locale)) return <SupportingOrganizationReportingLive audience="admin" mode={locale==="support-report"?"summary":"activity"} />;
   if(portal==="admin" && locale==="support-referrals") return <AdminSupportRelationshipReviewLive />;
+  if(portal==="admin" && locale==="support-allocations") return <AdminSupportAllocationsLive id={query.id===undefined?"":parseRequiredUuidQuery(query.id)??"invalid"} />;
 
   if (portal === "customer" && locale === "artist-store") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerArtistStoreLive key={id} id={id}/>;}
   if (portal === "customer" && locale === "story-viewer") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerStoryViewerLive key={id} id={id}/>;}
