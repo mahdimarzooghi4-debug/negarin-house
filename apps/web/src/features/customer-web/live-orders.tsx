@@ -12,7 +12,24 @@ import {CustomerLiveNavigation} from "./customer-controls";
 import {formatReservationExpiry} from "./checkout-data";
 import {OrderCancel} from "./order-cancel";
 import {ShipmentActions} from "./shipment-actions";
-import {ProductImage} from "./live-catalog";
+function CustomerOrderImage({orderId,imageId,title}:{orderId:string;imageId:string|null;title:string}) {
+  const [url,setUrl]=useState<string|null>(null);
+  useEffect(()=>{
+    setUrl(null);
+    if(!isUuid(orderId)||!imageId||!isUuid(imageId))return;
+    const controller=new AbortController();
+    void readCustomerOrders(`/api/customer/orders/${orderId}/images/${imageId}`,controller.signal)
+      .then(value=>{
+        const body=value as {url?:unknown};
+        if(typeof body.url!=="string")return;
+        const parsed=new URL(body.url);
+        if(parsed.protocol==="https:"&&!parsed.username&&!parsed.password&&!controller.signal.aborted)setUrl(parsed.toString());
+      })
+      .catch(()=>{});
+    return()=>controller.abort();
+  },[orderId,imageId]);
+  return <div className="fg-cd82b7c1b5">{url?<img className={styles.image} src={url} alt={title} onError={()=>setUrl(null)}/>:<span className={styles.placeholder}>تصویر در دسترس نیست</span>}</div>;
+}
 import {formatToman,formatPersianDate,isUuid} from "../corporate-buyer/live-data";
 import {parseCustomerOrder,parseCustomerOrderPage,readCustomerOrders,orderStatusLabels,paymentStatusLabels,preparationStatusLabels,type CustomerOrder,type OrderPage} from "./order-data";
 import styles from "./live-catalog.module.css";
@@ -99,7 +116,7 @@ export function CustomerOrderDetailLive({id,mobile=false}:{id:string;mobile?:boo
           </article>)}
         </section>}
         <h2>اقلام سفارش</h2>
-        {order.items.map(item=><article key={item.productId} className="fg-c20151b560"><div><h3>{item.title}</h3><p>تعداد {new Intl.NumberFormat("fa-IR").format(item.quantity)}</p><p>{formatToman(item.lineSubtotalToman)}</p></div><div className={styles.cartImage}><ProductImage product={{id:item.productId,title:item.title,coverImageId:item.imageIds[0]??null}}/></div></article>)}
+        {order.items.map(item=><article key={item.productId} className="fg-c20151b560"><div><h3>{item.title}</h3><p>تعداد {new Intl.NumberFormat("fa-IR").format(item.quantity)}</p><p>{formatToman(item.lineSubtotalToman)}</p></div><div className={styles.cartImage}><CustomerOrderImage orderId={order.id} imageId={item.imageIds[0]??null} title={item.title}/></div></article>)}
       </>}
     </section>
   </>;
