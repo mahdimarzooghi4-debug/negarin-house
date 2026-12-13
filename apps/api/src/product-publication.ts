@@ -23,7 +23,7 @@ export function parseProductReviewPage(query:unknown):ProductReviewPage{
   if(Object.keys(input).some(key=>key!=="limit"&&key!=="cursor"))throw new BadRequestException();
   let limit=50;
   if(input.limit!==undefined){
-    if(typeof input.limit!=="string"||!/^(?:[1-9]\\d?|100)$/.test(input.limit))throw new BadRequestException();
+    if(typeof input.limit!=="string"||!/^(?:[1-9]\d?|100)$/.test(input.limit))throw new BadRequestException();
     limit=Number(input.limit);
   }
   if(input.cursor===undefined)return {limit};
