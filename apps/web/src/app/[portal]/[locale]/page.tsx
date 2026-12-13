@@ -1,5 +1,6 @@
 import { ServicePartnerAssignmentsLive } from "../../../features/service-partner/live-assignments";
 import { SupportingOrganizationReportingLive } from "../../../features/supporting-organization/live-reporting";
+import { SupportingOrganizationSupportOperationsLive } from "../../../features/supporting-organization/live-support-operations";
 import CustomerMobileAccountLive from "../../../features/customer-mobile/live-account";
 import {ArtistProductsListLive,ArtistProductEditorLive} from "../../../features/artist-mobile/live-products";
 import {ArtistOrdersLive} from "../../../features/artist-mobile/live-orders";
@@ -87,6 +88,9 @@ export default async function LocalizedPortalPage({
   if (portal === "supporting-organization") {
     if (locale === "activity-report") return <SupportingOrganizationReportingLive mode="summary" />;
     if (locale === "activity-detail-report") return <SupportingOrganizationReportingLive mode="activity" />;
+    if (locale === "support-programs") return <SupportingOrganizationSupportOperationsLive mode="programs" />;
+    if (locale === "artist-referrals") return <SupportingOrganizationSupportOperationsLive mode="referrals" />;
+    if (locale === "my-supports") return <SupportingOrganizationSupportOperationsLive mode="allocations" />;
     notFound();
   }
 
