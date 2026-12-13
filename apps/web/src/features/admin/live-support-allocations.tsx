@@ -1,6 +1,6 @@
 "use client";
 
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useState,type FormEvent} from "react";
 import styles from "./live-support-review.module.css";
 
 type CreditStatus="available"|"reserved"|"consumed";
@@ -10,6 +10,7 @@ type History={version:number;action:EventAction;amountToman:string;actorUserId:s
 type Allocation={id:string;program:{id:string;title:string;source:string};relationship:{id:string;eligible:boolean;artistUserId:string};amountToman:string;rulesSnapshot:string;status:CreditStatus;version:number;currentServiceRequest:ServiceRequest|null;createdAt:string;history:History[]};
 type Page={items:Allocation[];page:number;pageSize:number;hasMore:boolean};
 type State="loading"|"ready"|"empty"|"unauthorized"|"missing"|"error";
+type CreditOperation="reserve"|"consume"|"release"|"reverse";
 
 function record(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v);}
 function iso(v:unknown):v is string{return typeof v==="string"&&Number.isFinite(new Date(v).getTime())&&new Date(v).toISOString()===v;}
@@ -53,6 +54,31 @@ export function AdminSupportAllocationsLive({id=""}:{id?:string}){
  const [hasMore,setHasMore]=useState(false);
  const [state,setState]=useState<State>("loading");
  const [reload,setReload]=useState(0);
+ const [operation,setOperation]=useState<CreditOperation|null>(null);
+ const [reason,setReason]=useState("");
+ const [serviceRequestId,setServiceRequestId]=useState("");
+ const [submitting,setSubmitting]=useState(false);
+ const [commandMessage,setCommandMessage]=useState<{kind:"success"|"error";text:string}|null>(null);
+ const submitCommand=async(event:FormEvent<HTMLFormElement>)=>{
+  event.preventDefault();
+  if(!allocation||!operation||submitting)return;
+  const labels:Record<CreditOperation,string>={reserve:"رزرو اعتبار",consume:"مصرف اعتبار",release:"آزادسازی اعتبار",reverse:"برگشت اعتبار"};
+  if(!window.confirm("آیا از اجرای «"+labels[operation]+"» برای این تخصیص با نسخهٔ "+faNumber(allocation.version)+" و ثبت علت واردشده مطمئن هستید؟"))return;
+  setSubmitting(true);setCommandMessage(null);
+  try{
+   const body={version:allocation.version,reason:reason.trim(),...(operation==="reserve"?{serviceRequestId:serviceRequestId.trim()}:{})};
+   const response=await fetch("/api/admin/support-allocations/"+allocation.id+"/"+operation,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
+   if(response.status===409){setCommandMessage({kind:"error",text:"وضعیت یا نسخهٔ تخصیص تغییر کرده است؛ اطلاعات تازه دریافت می‌شود. عملیات را پس از بازبینی دوباره انتخاب کنید."});setOperation(null);setReload(n=>n+1);return;}
+   if(response.status===401){setCommandMessage({kind:"error",text:"نشست شما معتبر نیست. دوباره وارد شوید و سپس وضعیت را بازبینی کنید."});return;}
+   if(response.status===403){setCommandMessage({kind:"error",text:operation==="reverse"?"برای برگشت اعتبار، مجوز حوزهٔ مالی لازم است.":"برای این عملیات، مجوز حوزهٔ خدمات لازم است."});return;}
+   if(!response.ok){setCommandMessage({kind:"error",text:response.status===404?"تخصیص یا درخواست خدمت پیدا نشد.":"ثبت عملیات انجام نشد؛ علت و وضعیت تخصیص را بررسی کنید."});return;}
+   const next=parseAllocation(await response.json());
+   if(!next){setCommandMessage({kind:"error",text:"پاسخ سرور قابل تأیید نبود؛ اطلاعات تازه دریافت می‌شود."});setReload(n=>n+1);return;}
+   setAllocation(next);setOperation(null);setReason("");setServiceRequestId("");
+   setCommandMessage({kind:"success",text:"عملیات ثبت شد و تاریخچهٔ تغییرات به‌روز است."});
+  }catch{setCommandMessage({kind:"error",text:"ارتباط با سرور برقرار نشد. پیش از تلاش دوباره، وضعیت تخصیص را بازبینی کنید."});}
+  finally{setSubmitting(false);}
+ };
  const load=useCallback(async()=>{
   setState("loading");
   try{
@@ -68,7 +94,7 @@ export function AdminSupportAllocationsLive({id=""}:{id?:string}){
  },[id,page,reload]);
  useEffect(()=>{void load();},[load]);
  return <main className={styles.page} dir="rtl" lang="fa-IR">
-  <header className={styles.header}><div><p className={styles.eyebrow}>خانه نگارین / مدیر</p><h1>{id?"جزئیات تخصیص حمایتی":"بررسی تخصیص‌های حمایتی"}</h1><p className={styles.description}>مشاهدهٔ سوابق فقط با دسترسی حوزهٔ هنرمندان؛ این صفحه هیچ تغییر مالی ثبت نمی‌کند.</p></div><nav className={styles.nav}><a href="/admin/support-referrals">بررسی ارجاع‌ها</a><a href="/admin/support-allocations">تخصیص‌ها</a><a href="/admin/support-report">گزارش حمایت</a></nav></header>
+  <header className={styles.header}><div><p className={styles.eyebrow}>خانه نگارین / مدیر</p><h1>{id?"جزئیات تخصیص حمایتی":"بررسی تخصیص‌های حمایتی"}</h1><p className={styles.description}>{id?"فرمان‌ها با کنترل نسخه و مجوز مربوط در سرور ثبت می‌شوند.":"مشاهدهٔ سوابق با دسترسی حوزهٔ هنرمندان انجام می‌شود."}</p></div><nav className={styles.nav}><a href="/admin/support-referrals">بررسی ارجاع‌ها</a><a href="/admin/support-allocations">تخصیص‌ها</a><a href="/admin/support-report">گزارش حمایت</a></nav></header>
   {state==="loading"&&<p className={styles.notice} role="status">در حال دریافت سوابق…</p>}
   {state==="unauthorized"&&<p className={styles.notice} role="alert">نشست معتبر با دسترسی حوزهٔ هنرمندان لازم است.</p>}
   {state==="missing"&&<p className={styles.notice} role="alert">تخصیص پیدا نشد یا دسترسی لازم وجود ندارد.</p>}
@@ -78,6 +104,23 @@ export function AdminSupportAllocationsLive({id=""}:{id?:string}){
   {id&&allocation&&state==="ready"&&<div className={styles.content}>
    <section className={styles.panel}><h2>{allocation.program.title} · {statusLabel[allocation.status]}</h2><dl className={styles.details}><div><dt>مبلغ تخصیص</dt><dd>{faNumber(allocation.amountToman)} تومان</dd></div><div><dt>منبع</dt><dd>{sourceLabel(allocation.program.source)}</dd></div><div><dt>شناسه تخصیص</dt><dd>{allocation.id}</dd></div><div><dt>شناسه رابطه</dt><dd>{allocation.relationship.id}</dd></div><div><dt>ثبت‌شده در</dt><dd>{faDate(allocation.createdAt)}</dd></div><div><dt>درخواست خدمت جاری</dt><dd>{allocation.currentServiceRequest?.title??"ندارد"}</dd></div></dl><h3>قواعد ثبت‌شده هنگام تخصیص</h3><p className={styles.description}>{allocation.rulesSnapshot}</p></section>
    <section className={styles.panel}><h2>تاریخچهٔ تغییرات اعتبار</h2><div className={styles.tableWrap}><table><thead><tr><th>نسخه</th><th>رویداد</th><th>مبلغ</th><th>ثبت‌کننده</th><th>درخواست خدمت</th><th>زمان</th></tr></thead><tbody>{allocation.history.map((event,index)=><tr key={event.version+"-"+index}><td>{faNumber(event.version)}</td><td>{actionLabel[event.action]}</td><td>{faNumber(event.amountToman)} تومان</td><td>{event.actorUserId}</td><td>{event.serviceRequest?.title??"—"}</td><td>{faDate(event.createdAt)}</td></tr>)}</tbody></table></div></section>
+   <section className={styles.panel}>
+    <h2>عملیات اعتبار پشتیبانی</h2>
+    <p className={styles.description}>هر عملیات علت ثبت‌شده و تأیید نهایی می‌خواهد. مجوز حوزهٔ خدمات برای رزرو، مصرف و آزادسازی و مجوز حوزهٔ مالی برای برگشت اعتبار در سرور کنترل می‌شود. نسخهٔ ارسالی: {faNumber(allocation.version)}</p>
+    {commandMessage&&<p className={commandMessage.kind==="success"?styles.success:styles.commandError} role={commandMessage.kind==="success"?"status":"alert"}>{commandMessage.text}</p>}
+    <div className={styles.commandActions}>
+     {allocation.status==="available"&&<button type="button" className={styles.operationButton} onClick={()=>{setOperation("reserve");setCommandMessage(null);}}>رزرو اعتبار</button>}
+     {allocation.status==="reserved"&&<><button type="button" className={styles.operationButton} onClick={()=>{setOperation("consume");setCommandMessage(null);}}>مصرف اعتبار</button><button type="button" className={styles.operationButton} onClick={()=>{setOperation("release");setCommandMessage(null);}}>آزادسازی اعتبار</button></>}
+     {allocation.status==="consumed"&&<button type="button" className={styles.operationButton} onClick={()=>{setOperation("reverse");setCommandMessage(null);}}>برگشت اعتبار</button>}
+    </div>
+    {operation&&<form className={styles.commandForm} onSubmit={submitCommand}>
+     <h3>{operation==="reserve"?"رزرو اعتبار":operation==="consume"?"مصرف اعتبار":operation==="release"?"آزادسازی اعتبار":"برگشت اعتبار"}</h3>
+     {operation==="reserve"&&<label className={styles.field}>شناسهٔ درخواست خدمت مرتبط<input required value={serviceRequestId} onChange={event=>setServiceRequestId(event.target.value)} autoComplete="off" dir="ltr" /></label>}
+     <label className={styles.field}>علت عملیات<textarea required minLength={1} maxLength={2000} value={reason} onChange={event=>setReason(event.target.value)} /></label>
+     <p className={styles.description}>علت تا ۲۰۰۰ نویسه ثبت می‌شود. این عملیات سابقهٔ قبلی را حذف یا ویرایش نمی‌کند.</p>
+     <div className={styles.commandActions}><button type="submit" className={styles.operationButton} disabled={submitting||!reason.trim()||(operation==="reserve"&&!serviceRequestId.trim())}>{submitting?"در حال ثبت…":"تأیید و ثبت عملیات"}</button><button type="button" className={styles.cancelButton} disabled={submitting} onClick={()=>setOperation(null)}>انصراف</button></div>
+    </form>}
+   </section>
    <a href="/admin/support-allocations">بازگشت به فهرست</a>
   </div>}
  </main>;
