@@ -143,6 +143,13 @@ export class AdminSupportController {
   allocation(@Req() r: Request, @Param("id") id: string) {
     return this.support.allocation(r.authorizationContext!, parseArtistProductId(id), "staff");
   }
+  @Get("support-allocations/:id/service-requests")
+  @Header("Cache-Control", "no-store")
+  serviceRequestsForAllocation(@Req() r: Request, @Param("id") id: string, @Query() q: Record<string, unknown>) {
+    const p = parseOrderPage(q);
+    return this.support.serviceRequestsForAllocation(r.authorizationContext!, parseArtistProductId(id), p.page, p.pageSize);
+  }
+
   @Post("support-allocations/:id/reserve")
   @Header("Cache-Control", "no-store")
   reserve(@Req() r: Request, @Param("id") id: string, @Body() body: unknown) {

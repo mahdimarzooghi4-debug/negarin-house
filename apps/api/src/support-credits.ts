@@ -275,6 +275,28 @@ export class SupportCreditsService {
     return allocationView(a);
   }
 
+  async serviceRequestsForAllocation(context: AuthorizationContext, id: string, page: number, pageSize: number) {
+    enforceDecision(canAccessStaffDomain(context, "services"));
+    return this.db.$transaction(async tx => {
+      const allocation = await tx.supportAllocation.findUnique({ where: { id }, select: { relationship: { select: { artistUserId: true } } } });
+      if (!allocation) throw new NotFoundException();
+      const rows = await tx.serviceRequest.findMany({
+        where: { artistUserId: allocation.relationship.artistUserId },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize + 1,
+        select: { id: true, serviceCatalogItemId: true, title: true, status: true, createdAt: true }
+      });
+      return {
+        page, pageSize, hasMore: rows.length > pageSize,
+        items: rows.slice(0, pageSize).map(request => ({
+          id: request.id, serviceId: request.serviceCatalogItemId, title: request.title,
+          status: request.status, createdAt: request.createdAt.toISOString()
+        }))
+      };
+    }, { isolationLevel: "RepeatableRead" });
+  }
+
   async reserve(context: AuthorizationContext, id: string, input: ReturnType<typeof parseSupportReserve>, trace: string) {
     enforceDecision(canAccessStaffDomain(context, "services"));
     const command = parseSupportReserve(input);

@@ -9,6 +9,8 @@ type ServiceRequest={id:string;title:string;status:string};
 type History={version:number;action:EventAction;amountToman:string;actorUserId:string;serviceRequest:ServiceRequest|null;createdAt:string};
 type Allocation={id:string;program:{id:string;title:string;source:string};relationship:{id:string;eligible:boolean;artistUserId:string};amountToman:string;rulesSnapshot:string;status:CreditStatus;version:number;currentServiceRequest:ServiceRequest|null;createdAt:string;history:History[]};
 type Page={items:Allocation[];page:number;pageSize:number;hasMore:boolean};
+type ServiceRequestOption={id:string;serviceId:string;title:string;status:string;createdAt:string};
+type ServiceRequestPage={items:ServiceRequestOption[];page:number;pageSize:number;hasMore:boolean};
 type State="loading"|"ready"|"empty"|"unauthorized"|"missing"|"error";
 type CreditOperation="reserve"|"consume"|"release"|"reverse";
 
@@ -41,6 +43,15 @@ function parsePage(v:unknown):Page|null{
  const items=v.items.map(parseAllocation);if(items.some(x=>x===null))return null;
  return {items:items as Allocation[],page:v.page,pageSize:v.pageSize,hasMore:v.hasMore};
 }
+function parseServiceRequestPage(v:unknown):ServiceRequestPage|null{
+ if(!record(v)||!Array.isArray(v.items)||!natural(v.page)||v.page<1||!natural(v.pageSize)||v.pageSize<1||typeof v.hasMore!=="boolean")return null;
+ const items:ServiceRequestOption[]=[];
+ for(const raw of v.items){
+  if(!record(raw)||typeof raw.id!=="string"||typeof raw.serviceId!=="string"||typeof raw.title!=="string"||typeof raw.status!=="string"||!iso(raw.createdAt))return null;
+  items.push({id:raw.id,serviceId:raw.serviceId,title:raw.title,status:raw.status,createdAt:raw.createdAt});
+ }
+ return {items,page:v.page,pageSize:v.pageSize,hasMore:v.hasMore};
+}
 const faNumber=(x:number|string)=>{try{return new Intl.NumberFormat("fa-IR").format(typeof x==="string"?BigInt(x):x);}catch{return "—";}};
 const faDate=(x:string)=>new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"medium",timeStyle:"short"}).format(new Date(x));
 const statusLabel:Record<CreditStatus,string>={available:"قابل استفاده",reserved:"رزروشده",consumed:"مصرف‌شده"};
@@ -57,8 +68,28 @@ export function AdminSupportAllocationsLive({id=""}:{id?:string}){
  const [operation,setOperation]=useState<CreditOperation|null>(null);
  const [reason,setReason]=useState("");
  const [serviceRequestId,setServiceRequestId]=useState("");
+ const [requestOptions,setRequestOptions]=useState<ServiceRequestOption[]>([]);
+ const [requestOptionsPage,setRequestOptionsPage]=useState(1);
+ const [requestOptionsHasMore,setRequestOptionsHasMore]=useState(false);
+ const [requestOptionsState,setRequestOptionsState]=useState<"idle"|"loading"|"ready"|"empty"|"unauthorized"|"error">("idle");
  const [submitting,setSubmitting]=useState(false);
  const [commandMessage,setCommandMessage]=useState<{kind:"success"|"error";text:string}|null>(null);
+ useEffect(()=>{
+  if(operation!=="reserve"||!id)return;
+  const controller=new AbortController();
+  setRequestOptionsState("loading");
+  void (async()=>{
+   try{
+    const response=await fetch("/api/admin/support-allocations/"+id+"/service-requests?page="+requestOptionsPage+"&pageSize=50",{cache:"no-store",signal:controller.signal});
+    if(response.status===401||response.status===403){setRequestOptionsState("unauthorized");return;}
+    if(!response.ok){setRequestOptionsState("error");return;}
+    const parsed=parseServiceRequestPage(await response.json());
+    if(!parsed){setRequestOptionsState("error");return;}
+    setRequestOptions(parsed.items);setRequestOptionsHasMore(parsed.hasMore);setRequestOptionsState(parsed.items.length?"ready":"empty");
+   }catch{if(!controller.signal.aborted)setRequestOptionsState("error");}
+  })();
+  return ()=>controller.abort();
+ },[id,operation,requestOptionsPage]);
  const submitCommand=async(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
   if(!allocation||!operation||submitting)return;
@@ -109,13 +140,28 @@ export function AdminSupportAllocationsLive({id=""}:{id?:string}){
     <p className={styles.description}>هر عملیات علت ثبت‌شده و تأیید نهایی می‌خواهد. مجوز حوزهٔ خدمات برای رزرو، مصرف و آزادسازی و مجوز حوزهٔ مالی برای برگشت اعتبار در سرور کنترل می‌شود. نسخهٔ ارسالی: {faNumber(allocation.version)}</p>
     {commandMessage&&<p className={commandMessage.kind==="success"?styles.success:styles.commandError} role={commandMessage.kind==="success"?"status":"alert"}>{commandMessage.text}</p>}
     <div className={styles.commandActions}>
-     {allocation.status==="available"&&<button type="button" className={styles.operationButton} onClick={()=>{setOperation("reserve");setCommandMessage(null);}}>رزرو اعتبار</button>}
+     {allocation.status==="available"&&<button type="button" className={styles.operationButton} onClick={()=>{setOperation("reserve");setCommandMessage(null);setRequestOptionsPage(1);setServiceRequestId("");}}>رزرو اعتبار</button>}
      {allocation.status==="reserved"&&<><button type="button" className={styles.operationButton} onClick={()=>{setOperation("consume");setCommandMessage(null);}}>مصرف اعتبار</button><button type="button" className={styles.operationButton} onClick={()=>{setOperation("release");setCommandMessage(null);}}>آزادسازی اعتبار</button></>}
      {allocation.status==="consumed"&&<button type="button" className={styles.operationButton} onClick={()=>{setOperation("reverse");setCommandMessage(null);}}>برگشت اعتبار</button>}
     </div>
     {operation&&<form className={styles.commandForm} onSubmit={submitCommand}>
      <h3>{operation==="reserve"?"رزرو اعتبار":operation==="consume"?"مصرف اعتبار":operation==="release"?"آزادسازی اعتبار":"برگشت اعتبار"}</h3>
-     {operation==="reserve"&&<label className={styles.field}>شناسهٔ درخواست خدمت مرتبط<input required value={serviceRequestId} onChange={event=>setServiceRequestId(event.target.value)} autoComplete="off" dir="ltr" /></label>}
+     {operation==="reserve"&&<div className={styles.field}>
+      <label htmlFor="support-service-request">انتخاب درخواست خدمت مرتبط</label>
+      <select id="support-service-request" required value={serviceRequestId} onChange={event=>setServiceRequestId(event.target.value)}>
+       <option value="">یک درخواست را انتخاب کنید</option>
+       {requestOptions.map(request=><option key={request.id} value={request.id}>{request.title} · {request.id.slice(0,8)} · {faDate(request.createdAt)}</option>)}
+      </select>
+      {requestOptionsState==="loading"&&<span role="status">در حال دریافت درخواست‌های همین هنرمند…</span>}
+      {requestOptionsState==="empty"&&<span>برای این هنرمند درخواستی برای نمایش وجود ندارد.</span>}
+      {requestOptionsState==="unauthorized"&&<span role="alert">برای مشاهده و رزرو درخواست‌ها، مجوز حوزهٔ خدمات لازم است.</span>}
+      {requestOptionsState==="error"&&<span role="alert">دریافت فهرست درخواست‌ها ناموفق بود. عملیات رزرو انجام نمی‌شود.</span>}
+      {requestOptionsState==="ready"&&<div className={styles.requestPickerControls}>
+       <button type="button" className={styles.cancelButton} disabled={requestOptionsPage<=1} onClick={()=>{setServiceRequestId("");setRequestOptionsPage(n=>Math.max(1,n-1));}}>قبلی</button>
+       <span>صفحهٔ {faNumber(requestOptionsPage)}</span>
+       <button type="button" className={styles.cancelButton} disabled={!requestOptionsHasMore} onClick={()=>{setServiceRequestId("");setRequestOptionsPage(n=>n+1);}}>بعدی</button>
+      </div>}
+     </div>}
      <label className={styles.field}>علت عملیات<textarea required minLength={1} maxLength={2000} value={reason} onChange={event=>setReason(event.target.value)} /></label>
      <p className={styles.description}>علت تا ۲۰۰۰ نویسه ثبت می‌شود. این عملیات سابقهٔ قبلی را حذف یا ویرایش نمی‌کند.</p>
      <div className={styles.commandActions}><button type="submit" className={styles.operationButton} disabled={submitting||!reason.trim()||(operation==="reserve"&&!serviceRequestId.trim())}>{submitting?"در حال ثبت…":"تأیید و ثبت عملیات"}</button><button type="button" className={styles.cancelButton} disabled={submitting} onClick={()=>setOperation(null)}>انصراف</button></div>
