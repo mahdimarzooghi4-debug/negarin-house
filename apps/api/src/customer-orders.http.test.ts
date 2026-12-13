@@ -50,6 +50,63 @@ describe("Customer orders HTTP and PostgreSQL concurrency", () => {
   beforeAll(async () => { app = await createApplication(); await app.init(); await app.getHttpAdapter().getInstance().ready(); await database.$connect(); });
   afterAll(async () => { await app?.close(); await database.$disconnect(); });
 
+  function recover(user: User, body: object) {
+    return app.inject({ method: "POST", url: "/api/v1/customer/orders/checkout-recovery", headers: user.headers, payload: body });
+  }
+  it("issues secure keys only to customers without creating orders or changing carts", async () => {
+    const { user, body } = await setup();
+    const keys = await Promise.all([0, 1].map(() => app.inject({ method: "GET", url: "/api/v1/customer/orders/checkout-key", headers: user.headers })));
+    expect(keys.every(r => r.statusCode === 200 && r.headers["cache-control"] === "no-store")).toBe(true);
+    expect(keys[0]!.json().idempotencyKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(keys[0]!.json().idempotencyKey).not.toBe(keys[1]!.json().idempotencyKey);
+    expect((await app.inject({ method: "GET", url: "/api/v1/customer/orders/checkout-key", headers: user.headers, query: { userId: user.userId } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: "/api/v1/customer/orders/checkout-key" })).statusCode).toBe(401);
+    const artist = await signIn("artist");
+    expect((await app.inject({ method: "GET", url: "/api/v1/customer/orders/checkout-key", headers: artist.headers })).statusCode).toBe(403);
+    expect(await database.customerOrder.count({ where: { userId: user.userId } })).toBe(0);
+    expect((await app.inject({ method: "GET", url: "/api/v1/customer/cart", headers: user.headers })).json().version).toBe(body.cartVersion);
+  });
+
+  it("recovers a committed checkout by exact account-scoped key and payload without reserving twice", async () => {
+    const { user, p, body } = await setup();
+    const unresolved = await recover(user, body);
+    expect(unresolved.statusCode).toBe(201);
+    expect(unresolved.json()).toEqual({ status: "unresolved" });
+    expect(unresolved.headers["cache-control"]).toBe("no-store");
+    expect(await database.customerOrder.count({ where: { userId: user.userId } })).toBe(0);
+    const receipt = await checkout(user, body);
+    expect(receipt.statusCode).toBe(201);
+    expect((await recover(user, body)).json()).toEqual({ status: "found", order: receipt.json() });
+    expect((await recover(user, { ...body, expectedSubtotalToman: "1" })).statusCode).toBe(409);
+    const other = await signIn("customer");
+    expect((await recover(other, body)).json()).toEqual({ status: "unresolved" });
+    const artist = await signIn("artist");
+    expect((await recover(artist, body)).statusCode).toBe(403);
+    expect((await recover(user, { ...body, userId: other.userId })).statusCode).toBe(400);
+    expect(await database.customerOrder.count({ where: { userId: user.userId } })).toBe(1);
+    expect(await database.artistProduct.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ stockQuantity: 98, inventoryVersion: 1 });
+  });
+
+  it("fences an absent checkout only after the account cart revision has advanced", async () => {
+    const { user, p, body } = await setup();
+    expect((await recover(user, body)).json()).toEqual({ status: "unresolved" });
+    const edit = await app.inject({ method: "PUT", url: `/api/v1/customer/cart/items/${p.id}`, headers: user.headers, payload: { version: body.cartVersion, quantity: 3 } });
+    expect(edit.statusCode).toBe(200);
+    expect((await recover(user, body)).json()).toEqual({ status: "obsolete" });
+    expect((await checkout(user, body)).statusCode).toBe(409);
+    expect(await database.customerOrder.count({ where: { userId: user.userId } })).toBe(0);
+    expect(await database.artistProduct.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ stockQuantity: 100, inventoryVersion: 0 });
+  });
+
+  it("serializes recovery with a concurrent checkout and never reports a committed key obsolete", async () => {
+    const { user, body } = await setup();
+    const [submission, recovery] = await Promise.all([checkout(user, body), recover(user, body)]);
+    expect(submission.statusCode).toBe(201);
+    expect(recovery.statusCode).toBe(201);
+    expect(["unresolved", "found"]).toContain(recovery.json().status);
+    expect((await recover(user, body)).json()).toEqual({ status: "found", order: submission.json() });
+  });
+
   it("reserves exact prices, clears the cart atomically and preserves address/content snapshots", async () => {
     const { user, p, body } = await setup(await product({ priceToman: 9007199254740993n }));
     const response = await checkout(user, body); expect(response.statusCode).toBe(201); expect(response.headers["cache-control"]).toBe("no-store");

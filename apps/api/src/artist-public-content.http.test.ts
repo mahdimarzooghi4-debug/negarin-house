@@ -19,6 +19,19 @@ describe("public artist content isolation and publication",()=>{
  const profile={displayName:"هنرمند عمومی",biography:"دربارهٔ کارگاه",craft:"سفال",city:"تهران"};
  function command(u:User,path:string,body:object,method:"PUT"|"POST"="PUT"){return app.inject({method,url:"/api/v1/artist/"+path,headers:u.headers,payload:body});}
  function get(path:string){return app.inject({method:"GET",url:"/api/v1/catalog/"+path});}
+ it("issues cryptographic story identifiers only for artist sessions without creating content",async()=>{
+  const artist=await user(),customer=await user("customer");
+  const url="/api/v1/artist/stories/new-id";
+  const before=await db.artistStory.count({where:{artistId:artist.id}});
+  expect((await app.inject({method:"GET",url})).statusCode).toBe(401);
+  expect((await app.inject({method:"GET",url,headers:customer.headers})).statusCode).toBe(403);
+  const first=await app.inject({method:"GET",url,headers:artist.headers}),second=await app.inject({method:"GET",url,headers:artist.headers});
+  expect(first.statusCode).toBe(200);expect(second.statusCode).toBe(200);
+  expect(first.headers["cache-control"]).toBe("no-store");
+  expect(first.json().id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(second.json().id).not.toBe(first.json().id);
+  expect(await db.artistStory.count({where:{artistId:artist.id}})).toBe(before);
+ });
  it("conceals drafts, publishes only explicit public data and hides edited content",async()=>{
   const artist=await user(),other=await user(),customer=await user("customer"),storyId=randomUUID();
   expect((await command(customer,"public-profile",{version:0,...profile})).statusCode).toBe(403);

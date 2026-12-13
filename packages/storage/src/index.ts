@@ -21,6 +21,7 @@ export type SignedUpload = Readonly<{
 export interface ObjectStorage {
   createUploadUrl(input: UploadRequest): Promise<SignedUpload>;
   putImmutableObject(objectKey: string, body: Uint8Array, contentType: string): Promise<void>;
+  getObjectBytes(objectKey: string): Promise<Uint8Array>;
   createReadUrl(objectKey: string): Promise<string>;
   deleteObject(objectKey: string): Promise<void>;
 }
@@ -79,6 +80,13 @@ export class S3ObjectStorage implements ObjectStorage {
       url,
       expiresAt: new Date(Date.now() + this.expiresIn * 1000).toISOString()
     };
+  }
+
+  async getObjectBytes(objectKey: string): Promise<Uint8Array> {
+    if (!objectKey) throw new Error("Object key is required");
+    const result = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: objectKey }));
+    if (!result.Body) throw new Error("Object body is missing");
+    return result.Body.transformToByteArray();
   }
 
   async createReadUrl(objectKey: string): Promise<string> {

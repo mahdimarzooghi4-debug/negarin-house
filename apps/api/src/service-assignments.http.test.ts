@@ -1,6 +1,6 @@
 import "dotenv/config";
 import "reflect-metadata";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createApplication } from "./app.js";
@@ -19,12 +19,24 @@ describe("Service assignment HTTP and PostgreSQL", () => {
   let fileStorageFails = false, imageBase64: string;
   const fileStore: ObjectStorage = {
     async putImmutableObject(key, bytes, type) { if (fileStorageFails) throw new Error("storage-down"); if (fileObjects.has(key)) throw new Error("immutable-key"); fileObjects.set(key, { bytes, type }); },
+    async getObjectBytes(key) { const object = fileObjects.get(key); if (!object) throw new Error("storage-down"); return object.bytes; },
     async createReadUrl(key) { if (fileStorageFails || !fileObjects.has(key)) throw new Error("storage-down"); return "https://private-storage.test/" + key + "?signed=test"; },
     async deleteObject(key) { fileObjects.delete(key); },
     async createUploadUrl() { throw new Error("direct-client-upload-disabled"); }
   };
+  // Dedicated test-only namespace; sequential allocation avoids random collisions with
+  // other suites and skips existing fixtures when the local test database is reused.
+  let phoneSequence = 0;
+  async function nextFixturePhone(): Promise<string> {
+    while (phoneSequence < 9_999_999) {
+      const phone = "+15550000" + String(++phoneSequence).padStart(7, "0");
+      if (!await db.otpChallenge.findUnique({ where: { phone }, select: { id: true } }) &&
+          !await db.identityUser.findUnique({ where: { phone }, select: { id: true } })) return phone;
+    }
+    throw new Error("Service assignment test phone namespace exhausted");
+  }
   async function signIn(role: "artist" | "customer" | "staff" | "service_partner" = "artist", domain?: string, organizationId?: string) {
-    const phone = `+1555${randomInt(1_000_000, 9_999_999)}`;
+    const phone = await nextFixturePhone();
     await identity.requestCode(phone); const u = await identity.verifyCode(phone, codes.get(phone)!);
     const grant = await db.roleGrant.create({ data: { userId: u.userId, role, organizationId, ...(domain ? { staffDomains: { create: [{ domain }] } } : {}) } });
     await contexts.select(u.sessionToken, grant.id);
@@ -69,6 +81,130 @@ describe("Service assignment HTTP and PostgreSQL", () => {
   function uploadFile(u: User, id: string, payload: object) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/files`, headers: u.headers, payload }); }
   function readFile(u: User, id: string, fileId: string, audience = "service-partner/assignments") { return app.inject({ method: "GET", url: `/api/v1/${audience}/${id}/files/${fileId}`, headers: u.headers }); }
   function submitFiles(u: User, id: string, version: number, fileIds: string[]) { return app.inject({ method: "POST", url: `/api/v1/service-partner/assignments/${id}/execution`, headers: u.headers, payload: { version, action: "submit", summary: "نتیجه همراه فایل", fileIds } }); }
+  it("protects operational event reads and requires exact audited redrive of terminal failure", async () => {
+    const s=await setup();
+    const root="/api/v1/admin/service-event-outbox";
+    const e=await db.serviceRequestEvent.findFirstOrThrow({where:{requestId:s.id,version:0}});
+    const id=e.id;
+    const url=root+"/"+id;
+    const call=(u:User,path:string)=>app.inject({method:"GET",url:path,headers:u.headers});
+    expect((await call(s.artist,root+"/summary")).statusCode).toBe(403);
+    expect((await call(s.partner,root)).statusCode).toBe(403);
+    const monitoringPath=root+"/monitoring";
+    expect((await call(s.artist,monitoringPath)).statusCode).toBe(403);
+    expect((await call(s.partner,monitoringPath)).statusCode).toBe(403);
+    const monitor=await call(s.staff,monitoringPath);
+    expect(monitor.statusCode).toBe(200);
+    expect(monitor.headers["cache-control"]).toBe("no-store");
+    expect(monitor.json()).toMatchObject({
+      scope:"internal_processing",database:"ok",redis:"ok",
+      queue:{waiting:expect.any(Number),active:expect.any(Number),delayed:expect.any(Number),failed:expect.any(Number)},
+      events:{pending:expect.any(String),dead:expect.any(String),due:expect.any(String)}
+    });
+    expect(monitor.body).not.toContain(s.command.internalNote);
+    const originalRedisUrl=process.env.REDIS_URL;
+    const invalidRedisUrl="redis://monitor-test.invalid/not-a-database";
+    try{
+      process.env.REDIS_URL=invalidRedisUrl;
+      const unavailable=await call(s.staff,monitoringPath);
+      expect(unavailable.statusCode).toBe(200);
+      expect(unavailable.headers["cache-control"]).toBe("no-store");
+      expect(unavailable.json()).toMatchObject({
+        status:"degraded",database:"ok",redis:"unavailable",queue:null,
+        alerts:expect.arrayContaining([{code:"redis_unavailable",severity:"critical",source:"redis",observed:null,threshold:"available"}])
+      });
+      expect(unavailable.body).not.toContain(invalidRedisUrl);
+      expect(unavailable.body).not.toContain("invalid-service-redis-url");
+    }finally{
+      if(originalRedisUrl===undefined)delete process.env.REDIS_URL;
+      else process.env.REDIS_URL=originalRedisUrl;
+    }
+    expect((await call(s.staff,root+"?state=unknown")).statusCode).toBe(400);
+    const summary=await call(s.staff,root+"/summary");
+    expect(summary.statusCode).toBe(200);
+    expect(summary.headers["cache-control"]).toBe("no-store");
+    expect(summary.json()).toMatchObject({scope:"internal_processing",consumer:"service_event_v1",pending:expect.any(String),dead:expect.any(String),due:expect.any(String)});
+    const read=await call(s.staff,url+"/history");
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({current:{sourceEventId:id,generation:0,state:"pending",source:{requestId:s.id,action:"created"},receipt:null},items:[]});
+    expect(JSON.stringify(read.json())).not.toContain(s.command.internalNote);
+    expect(read.json().current.source).not.toHaveProperty("command");
+    const operator=await signIn("staff","services");
+    await db.staffDomainGrant.create({data:{roleGrantId:operator.grantId,domain:"settings"}});
+    const second=await signIn("staff","services");
+    await db.staffDomainGrant.create({data:{roleGrantId:second.grantId,domain:"settings"}});
+    const send=(u:User,payload:object)=>app.inject({method:"POST",url:url+"/redrive",headers:u.headers,payload});
+    const command={generation:0,failedAt:new Date().toISOString(),idempotencyKey:randomUUID(),reason:"Verified operational repair"};
+    expect((await send(s.staff,command)).statusCode).toBe(403);
+    expect((await send(operator,command)).statusCode).toBe(409);
+    // Test-only failure preparation uses the same legal DB transition guard.
+    for(let i=1;i<=5;i++)await db.$executeRawUnsafe('UPDATE "service_event_outbox" SET "attempts"=$2, "state"=CASE WHEN $2=5 THEN \'dead\' ELSE \'pending\' END, "lastFailure"=\'internal_consumer_failed\', "failedAt"=CASE WHEN $2=5 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE "sourceEventId"=$1::uuid',id,i);
+    const dead=await db.serviceEventOutbox.findUniqueOrThrow({where:{sourceEventId:id}});
+    const terminalMonitor=await call(s.staff,monitoringPath);
+    expect(terminalMonitor.statusCode).toBe(200);
+    expect(terminalMonitor.json()).toMatchObject({
+      status:"degraded",
+      alerts:expect.arrayContaining([expect.objectContaining({code:"service_event_dead_letters",severity:"critical",source:"postgresql"})])
+    });
+    const exact={...command,failedAt:dead.failedAt!.toISOString()};
+    await expect(db.$executeRawUnsafe('UPDATE "service_event_outbox" SET "state"=\'pending\', "attempts"=0,"generation"=1,"failedAt"=NULL,"lastFailure"=NULL WHERE "sourceEventId"=$1::uuid',id)).rejects.toThrow();
+    expect((await send(operator,{...exact,generation:1})).statusCode).toBe(409);
+    expect((await send(operator,{...exact,reason:" "})).statusCode).toBe(400);
+    expect((await send(operator,{...exact,force:true})).statusCode).toBe(400);
+    const responses=await Promise.all([send(operator,exact),send(operator,exact)]);
+    for(const result of responses){
+      expect(result.statusCode).toBe(201);
+      expect(result.json()).toMatchObject({current:{state:"pending",generation:1,attempts:0,failedAt:null,receipt:null},redrive:{generation:1,priorAttempts:5,priorFailedAt:exact.failedAt,actorUserId:operator.userId,reason:exact.reason}});
+    }
+    expect(responses[0]!.json().redrive.id).toBe(responses[1]!.json().redrive.id);
+    expect((await send(second,exact)).statusCode).toBe(409);
+    expect((await send(operator,{...exact,reason:"Changed"})).statusCode).toBe(409);
+    expect((await send(operator,{...exact,idempotencyKey:randomUUID()})).statusCode).toBe(409);
+    const history=await call(s.staff,url+"/history");
+    expect(history.json().items).toHaveLength(1);
+    expect(history.json().items[0]).not.toHaveProperty("idempotencyKey");
+    await expect(db.serviceEventRedrive.delete({where:{id:history.json().items[0].id}})).rejects.toThrow();
+    expect(await db.serviceRequestEvent.count({where:{requestId:s.id}})).toBe(1);
+  });
+  it("atomically enqueues real service creation and assignment exactly once on replay", async () => {
+    const s = await setup();
+    const rows = () => db.serviceEventOutbox.findMany({where:{source:{requestId:s.id}},include:{source:true},orderBy:{source:{version:"asc"}}});
+    expect((await rows()).map(r=>[r.source.action,r.state])).toEqual([["created","pending"]]);
+    const createdAgain=await app.inject({method:"POST",url:"/api/v1/admin/service-requests",headers:s.staff.headers,payload:s.command});
+    expect(createdAgain.statusCode).toBe(201);
+    expect(createdAgain.json().id).toBe(s.id);
+    expect((await rows()).length).toBe(1);
+    const assigned=await assign(s);
+    expect(assigned.statusCode).toBe(201);
+    expect((await rows()).map(r=>[r.source.version,r.source.action])).toEqual([[0,"created"],[1,"assigned"]]);
+    expect((await assign(s)).statusCode).toBe(201);
+    expect((await rows()).length).toBe(2);
+  });
+  it("issues nonmutating Artist keys and recovers only exact own commands, including after deactivation", async () => {
+    const artist = await signIn(), other = await signIn(), customer = await signIn("customer"), staff = await signIn("staff", "services");
+    const service = await catalog(staff), root = "/api/v1/artist/service-requests";
+    const count = await db.serviceRequest.count({where:{artistUserId:artist.userId}});
+    const issue = await app.inject({method:"GET",url:root+"/request-key",headers:artist.headers});
+    expect(issue.statusCode).toBe(200);expect(issue.headers["cache-control"]).toBe("no-store");
+    expect(issue.json().idempotencyKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect((await app.inject({method:"GET",url:root+"/request-key",headers:customer.headers})).statusCode).toBe(403);
+    const command={idempotencyKey:issue.json().idempotencyKey,serviceId:service.id,description:"درخواست آزمایشی"};
+    const recover=(u:User,payload:object=command)=>app.inject({method:"POST",url:root+"/recovery",headers:u.headers,payload});
+    expect((await recover(artist)).json()).toEqual({status:"unresolved"});
+    expect(await db.serviceRequest.count({where:{artistUserId:artist.userId}})).toBe(count);
+    const created=await app.inject({method:"POST",url:root,headers:artist.headers,payload:command});
+    expect(created.statusCode).toBe(201);
+    const recovered=await recover(artist);
+    expect(recovered.statusCode).toBe(200);expect(recovered.headers["cache-control"]).toBe("no-store");
+    expect(recovered.json()).toEqual({status:"found",request:created.json()});
+    expect((await recover(other)).json()).toEqual({status:"unresolved"});
+    expect((await recover(customer)).statusCode).toBe(403);
+    expect((await recover(artist,{...command,description:"متفاوت"})).statusCode).toBe(409);
+    expect((await recover(artist,{...command,price:0})).statusCode).toBe(400);
+    expect((await app.inject({method:"POST",url:"/api/v1/admin/service-catalog/"+service.id+"/availability",headers:staff.headers,payload:{version:service.version,available:false}})).statusCode).toBe(201);
+    expect((await recover(artist)).json()).toEqual({status:"found",request:created.json()});
+    expect(await db.serviceRequest.count({where:{artistUserId:artist.userId}})).toBe(count+1);
+  });
   it("stores normalized private files and grants Artist access only after explicit submission", async () => {
     const s = await working();
     const uploaded = await uploadFile(s.partner, s.assignmentId, fileCommand(2)); expect(uploaded.statusCode).toBe(201);

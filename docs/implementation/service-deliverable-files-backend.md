@@ -22,7 +22,7 @@ Partner and staff see own/scoped draft file metadata; Artist sees only files eve
 - Artist GET `/api/v1/artist/service-assignments/:id/files/:fileId`: own request and an actual submitted-event reference; draft/other Artist IDs return404.
 - Staff GET `/api/v1/admin/service-assignments/:id/files/:fileId`: services permission, not finance/products permission.
 
-Each read verifies assignment/file relationship before requesting a signed private URL (300 seconds); responses no-store. Signed URLs are bearer capabilities for their short lifetime, not permanent/public links. Production storage configuration must keep the bucket private. The tests exercise the adapter through an in-memory object store, not a deployed S3 bucket.
+Each read verifies the assignment/file relationship, downloads the stored bytes, checks their byte length and SHA-256 against immutable metadata, then requests a signed private URL (300 seconds). A mismatch returns an integrity failure without issuing a URL; storage read failures return unavailable. Responses are no-store. Signed URLs are bearer capabilities for their short lifetime, not permanent/public links. Production storage configuration must keep the bucket private. This verification adds one bounded read (maximum 5 MiB for images or 1 MiB for text) before each signed read. It does not replace live private-bucket QA.
 
 ## Verification and remaining scope
 

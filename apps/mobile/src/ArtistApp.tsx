@@ -10,8 +10,13 @@ import {
 import type { IdentityContext } from "./auth/identity";
 import { OrderDetailScreen } from "./screens/OrderDetailScreen";
 import { ProductEditorScreen } from "./screens/ProductEditorScreen";
+import { ArtistPublicProfileScreen } from "./screens/ArtistPublicProfileScreen";
+import { ArtistStoriesScreen } from "./screens/ArtistStoriesScreen";
+import { ArtistServicesScreen } from "./screens/ArtistServicesScreen";
+import { ArtistFinanceScreen } from "./screens/ArtistFinanceScreen";
+import { ArtistGrowthScreen } from "./screens/ArtistGrowthScreen";
 
-type Tab = "home" | "products" | "orders";
+type Tab = "home" | "products" | "orders" | "public-profile" | "stories" | "services" | "finance" | "growth";
 type Props = { token: string; context: IdentityContext; onLogout: () => void };
 
 const colors = {
@@ -120,6 +125,8 @@ function HomeScreen({ token, onNavigate, onSelectOrder }: { token: string; onNav
         <Text style={styles.metricLabel}>سفارش در صفحه اول</Text>
       </Pressable>
     </View>
+    <Pressable accessibilityRole="button" style={styles.card} onPress={() => onNavigate("finance")}><Text style={styles.cardTitle}>امور مالی هنرمند</Text><Text style={styles.mutedText}>مشاهده صورت‌وضعیت سفارش‌ها و موانع بررسی تسویه</Text></Pressable>
+    <Pressable accessibilityRole="button" style={styles.card} onPress={() => onNavigate("growth")}><Text style={styles.cardTitle}>مرکز رشد هنرمند</Text><Text style={styles.mutedText}>مشاهده سطوح مصوب رشد</Text></Pressable>
     <View style={styles.sectionHeading}>
       <Text style={styles.sectionTitle}>محصولات من</Text>
       <Pressable onPress={() => onNavigate("products")}><Text style={styles.linkText}>مشاهده همه</Text></Pressable>
@@ -235,13 +242,21 @@ export function ArtistApp({ token, context, onLogout }: Props) {
           : selectedProductId ? <ProductEditorScreen key={selectedProductId} token={token} productId={selectedProductId === "new" ? null : selectedProductId} onBack={() => setSelectedProductId(null)} />
           : tab === "home" ? <HomeScreen token={token} onNavigate={setTab} onSelectOrder={setSelectedOrderId} />
             : tab === "products" ? <ProductsScreen token={token} onSelectProduct={setSelectedProductId} />
-              : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
+              : tab === "public-profile" ? <ArtistPublicProfileScreen key={context.userId} token={token} artistId={context.userId} />
+                 : tab === "stories" ? <ArtistStoriesScreen key={context.userId} token={token} artistId={context.userId} />
+                  : tab === "services" ? <ArtistServicesScreen key={context.userId} token={token} artistId={context.userId} />
+                    : tab === "finance" ? <ArtistFinanceScreen key={context.userId} token={token} artistId={context.userId} />
+                      : tab === "growth" ? <ArtistGrowthScreen key={context.userId} token={token} artistId={context.userId} />
+                        : <OrdersScreen token={token} onSelectOrder={setSelectedOrderId} />}
     </View>
     <View style={styles.tabBar}>
       {([
         { id: "home" as const, label: "خانه", symbol: "⌂" },
         { id: "products" as const, label: "محصولات", symbol: "▦" },
-        { id: "orders" as const, label: "سفارش‌ها", symbol: "▣" }
+        { id: "orders" as const, label: "سفارش‌ها", symbol: "▣" },
+        { id: "public-profile" as const, label: "فروشگاه", symbol: "◇" },
+        { id: "stories" as const, label: "روایت‌ها", symbol: "≡" },
+        { id: "services" as const, label: "خدمات", symbol: "⊕" }
       ]).map((item) => <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }}
         onPress={() => { setSelectedOrderId(null); setSelectedProductId(null); setTab(item.id); }} style={styles.tab}>
         <Text style={[styles.tabSymbol, tab === item.id && styles.tabSelected]}>{item.symbol}</Text>

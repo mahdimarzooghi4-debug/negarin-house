@@ -14,6 +14,8 @@ export class ArtistPublicContentController {
  publishProfile(@Req() req:AuthorizedRequest,@Body() body:unknown){return this.content.switchProfile(req.authorizationContext!,parsePublicSwitch(body));}
  @Get("stories") @Header("Cache-Control","no-store")
  stories(@Req() req:AuthorizedRequest){return this.content.ownStories(req.authorizationContext!);}
+ @Get("stories/new-id") @Header("Cache-Control","no-store")
+ newStoryId(@Req() req:AuthorizedRequest,@Query() query:Record<string,unknown>){parseContentPage(query);return this.content.issueStoryId(req.authorizationContext!);}
  @Get("stories/eligible-products") @Header("Cache-Control","no-store")
  eligibleProducts(@Req() req:AuthorizedRequest,@Query() query:Record<string,unknown>){const {page,pageSize}=parseContentPage(query);return this.content.eligibleProducts(req.authorizationContext!,page,pageSize);}
  @Put("stories/:id/product") @Header("Cache-Control","no-store")

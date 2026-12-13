@@ -29,6 +29,10 @@ All backlog items must reference the relevant product rule, architecture decisio
 - #16 — E11 Reporting, Notifications & Cross-Portal Read Models
 - #17 — E12 End-to-End Hardening & Release
 
+## Current backend-first completion plan
+
+- [Larger backend completion packages](./backend-completion-packages.md) — proposed execution sequence after owner-confirmed visual acceptance (2026-12-11). Existing accepted business contracts remain authoritative; the plan supersedes the older delivery order below for the remaining work, not the domain rules or release gates.
+
 ## Delivery order
 
 1. Sprint 0 / Foundation

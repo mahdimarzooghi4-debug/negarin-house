@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AuthorizationGuard, type AuthorizedRequest } from "./authorization.guard.js";
 import { parseArtistProductId } from "./artist-products.js";
 import { parseCartCommand } from "./customer-cart.js";
@@ -11,6 +11,17 @@ export class CustomerOrdersController {
   @Header("Cache-Control", "no-store")
   checkout(@Req() req: AuthorizedRequest & { id: string }, @Body() body: unknown) {
     return this.orders.checkout(req.authorizationContext!, parseCheckout(body), req.id);
+  }
+  @Get("checkout-key")
+  @Header("Cache-Control", "no-store")
+  checkoutKey(@Req() req: AuthorizedRequest, @Query() query: Record<string, unknown>) {
+    if (Object.keys(query).length) throw new BadRequestException();
+    return this.orders.issueCheckoutKey(req.authorizationContext!);
+  }
+  @Post("checkout-recovery")
+  @Header("Cache-Control", "no-store")
+  recover(@Req() req: AuthorizedRequest, @Body() body: unknown) {
+    return this.orders.recoverCheckout(req.authorizationContext!, parseCheckout(body));
   }
   @Get()
   @Header("Cache-Control", "no-store")

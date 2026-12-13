@@ -41,6 +41,32 @@ export class CustomerOrdersService {
   private customer(context: AuthorizationContext) {
     if (context.activeRole !== "customer") throw new ForbiddenException();
   }
+  issueCheckoutKey(context: AuthorizationContext) {
+    this.customer(context);
+    return { idempotencyKey: randomUUID() };
+  }
+  async recoverCheckout(context: AuthorizationContext, command: CheckoutCommand) {
+    this.customer(context);
+    const hash = createHash("sha256").update(JSON.stringify(command)).digest("hex");
+    const result = await this.db.$transaction(async tx => {
+      // Same account lock and lookup ordering as checkout: never infer failure from a missing response.
+      await tx.$queryRaw`SELECT "id" FROM "customer_carts" WHERE "userId" = ${context.userId}::uuid FOR UPDATE`;
+      const order = await tx.customerOrder.findUnique({
+        where: { userId_idempotencyKey: { userId: context.userId, idempotencyKey: command.idempotencyKey } },
+        select: { id: true, requestHash: true }
+      });
+      if (order) {
+        if (order.requestHash !== hash) throw new ConflictException("checkout-key-reused");
+        return { status: "found" as const, id: order.id };
+      }
+      const cart = await tx.customerCart.findUnique({ where: { userId: context.userId }, select: { version: true } });
+      // Only a strictly advanced, monotonic account cart revision fences a delayed original request.
+      // An absent cart or the same revision cannot establish that the request will never commit.
+      return cart && cart.version > command.cartVersion ? { status: "obsolete" as const } : { status: "unresolved" as const };
+    }, { timeout: 15000 });
+    if (result.status === "found") return { status: result.status, order: await this.get(context, result.id) };
+    return result;
+  }
   async checkout(context: AuthorizationContext, command: CheckoutCommand, requestId: string) {
     this.customer(context);
     const hash = createHash("sha256").update(JSON.stringify(command)).digest("hex");

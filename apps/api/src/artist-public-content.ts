@@ -1,3 +1,4 @@
+import {randomUUID} from "node:crypto";
 import {BadRequestException,ConflictException,ForbiddenException,Injectable,NotFoundException} from "@nestjs/common";
 import type {AuthorizationContext} from "@negarin/authz";
 import {PrismaService} from "./prisma.service.js";
@@ -70,6 +71,7 @@ export class ArtistPublicContentService {
   if(input.productId!==null&&!await tx.artistProduct.findFirst({where:{id:input.productId,artistUserId:context.userId,publicationStatus:"published",archivedAt:null},select:{id:true}}))throw new NotFoundException();
   const result=await tx.artistStory.updateMany({where:{id,artistId:context.userId,version:input.version},data:{relatedProductId:input.productId,published:false,publishedAt:null,version:{increment:1}}});if(!result.count)throw new ConflictException("story-state-changed");return tx.artistStory.findUniqueOrThrow({where:{id}});
  });}
+ issueStoryId(context:AuthorizationContext){this.owner(context);return {id:randomUUID()};}
  async ownStories(context:AuthorizationContext){this.owner(context);return this.db.artistStory.findMany({where:{artistId:context.userId},orderBy:[{createdAt:"desc"},{id:"asc"}]});}
  async switchStory(context:AuthorizationContext,id:string,input:ReturnType<typeof parsePublicSwitch>){
   this.owner(context);
