@@ -1,3 +1,4 @@
+import { SupportingOrganizationReportingLive } from "../../../features/supporting-organization/live-reporting";
 import CustomerMobileAccountLive from "../../../features/customer-mobile/live-account";
 import {ArtistProductsListLive,ArtistProductEditorLive} from "../../../features/artist-mobile/live-products";
 import {ArtistOrdersLive} from "../../../features/artist-mobile/live-orders";
@@ -68,6 +69,12 @@ export default async function LocalizedPortalPage({
     return <CustomerCatalogLive key={JSON.stringify([q,category])} initialQuery={q} initialCategory={category}/>;
   }
   if (portal === "customer" && locale === "product-detail") return <CustomerProductDetailLive id={parseRequiredUuidQuery(query.id)??""}/>;
+
+  if (portal === "supporting-organization") {
+    if (locale === "activity-report") return <SupportingOrganizationReportingLive mode="summary" />;
+    if (locale === "activity-detail-report") return <SupportingOrganizationReportingLive mode="activity" />;
+    notFound();
+  }
 
   if (portal === "corporate-buyer") {
     if (locale === "corporate-products") return <CorporateProductsLive />;
