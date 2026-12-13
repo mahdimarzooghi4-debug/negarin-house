@@ -22,7 +22,7 @@ All routes are under `/api/v1`, require a live bearer session/resolved active gr
 - `POST /artist/products/:id/submit`
 - `POST /artist/products/:id/publish`
 - `GET /artist/products/:id/publication-history`
-- `GET /admin/product-reviews` — first 100 active under-review products, deterministic order; pagination remains to be added
+- `GET /admin/product-reviews?limit=50&cursor=…` — bounded keyset pagination (1–100 per page), deterministic `(updatedAt,id)` order; cursor is opaque and validated
 - `GET /admin/product-reviews/:id`
 - `GET /admin/product-reviews/:id/history`
 - `POST /admin/product-reviews/:id/approve`
@@ -47,7 +47,7 @@ Content edits increment the version and record a content-updated entry transacti
 
 ## Next work and release limits
 
-Media upload, image/specification/quality validation, required-field publication gates, availability/inventory, published-content change proposals, cursor pagination, denial audit expansion, browser authentication, live panel binding and a public marketplace read model remain separate work. An approved/published row here is not sufficient evidence for production storefront release. No marketplace purchase, export eligibility, price approval, payment or settlement capability is created. Stage/QA/release approval remain required by the repository delivery process.
+Media upload, image/specification/quality validation, required-field publication gates, availability/inventory, published-content change proposals, denial audit expansion, browser authentication, live panel binding and a public marketplace read model remain separate work. An approved/published row here is not sufficient evidence for production storefront release. No marketplace purchase, export eligibility, price approval, payment or settlement capability is created. Stage/QA/release approval remain required by the repository delivery process.
 
 ## Follow-up — Arabic review button compatibility
 
