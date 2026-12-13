@@ -11,6 +11,7 @@ All endpoints require the active Customer session and emit Cache-Control: no-sto
 | POST /api/v1/customer/orders | cartVersion, addressBookVersion, addressId, idempotencyKey (UUID), expectedSubtotalToman (canonical positive decimal text) | 201 order |
 | GET /api/v1/customer/orders | page 1..1000, pageSize 1..50, defaults 1/20 | page, pageSize, hasMore, items |
 | GET /api/v1/customer/orders/:id | UUID | order |
+| GET /api/v1/customer/orders/:orderId/images/:imageId | order and image UUIDs | five-minute signed URL only when the authenticated Customer owns the order and its immutable item snapshot contains that image |
 | POST /api/v1/customer/orders/:id/cancel | version | 201 current order |
 
 Unknown/privileged fields, numeric money, malformed UUIDs and unbounded query values are rejected. List ordering is createdAt descending, UUID ascending with bounded offset pagination; concurrent additions can shift page boundaries. No owner ID, idempotency key or request hash is returned.
@@ -31,13 +32,13 @@ Initial hold: 30 minutes, server time. State transitions are reserved -> cancell
 
 OrderReservationExpiry is registered in the API process. Outside NODE_ENV=test it scans on startup and every 30 seconds, with at most 100 due orders per batch, no overlapping batches per process and shutdown cleanup. Multiple API processes cooperate through database row locks. Each release has a separate transaction; failed entries remain reserved for retry while other entries continue. Logs contain failure events/counts without raw database errors or shipping data. Read/list and idempotent checkout retries also opportunistically expire the referenced order. No public expiry endpoint or client-supplied clock exists.
 
-Polling depends on a running API and a healthy database; after downtime, startup scanning catches up. At high volume, batch limits can delay physical release beyond the deadline, so monitor backlog/failures before production scaling. An exhausted inventory revision or available-stock integer overflow blocks release atomically rather than corrupting stock. Image IDs are historical references; authenticated order-image delivery remains a later feature because catalog media access checks current publication/gallery membership.
+Polling depends on a running API and a healthy database; after downtime, startup scanning catches up. At high volume, batch limits can delay physical release beyond the deadline, so monitor backlog/failures before production scaling. An exhausted inventory revision or available-stock integer overflow blocks release atomically rather than corrupting stock. Order item image IDs are immutable historical references. `GET /api/v1/customer/orders/:orderId/images/:imageId` checks order ownership and exact snapshot membership, then serves a short-lived URL for the retained image even if it is detached from the active gallery or the product is no longer public. It does not expose image access across another Customer's order.
 
 ## Validation and remaining work
 
 18 checkout/pagination contract tests, 4 expiry scheduler lifecycle tests and 11 PostgreSQL HTTP tests cover exact arithmetic, immutable snapshots, repeat requests, account/role isolation, last-unit contention, price/address/cart conflicts, cancellation/restocking, expiry races, pagination, reserve/release rollback and retry after batch failure. Full CI runs migration reset/deploy, dependency audit, lint/types, tests, production build and browser regressions.
 
-Customer UI binding and deployment remain pending. Next work: verified payment state machine and outbox/provider adapter, final shipping quotations and payable amounts, Artist fulfillment/read access, authenticated historical media, operational expiry monitoring. Paid-order transitions must be added with the same order lock and must reject expired/released reservations. Never treat a browser redirect or client amount as payment confirmation.
+Customer web, mobile-web and Android order-detail image binding is implemented; deployment remains pending. Next work: verified payment state machine and outbox/provider adapter, final shipping quotations and payable amounts, Artist fulfillment/read access and operational expiry monitoring. Paid-order transitions must be added with the same order lock and must reject expired/released reservations. Never treat a browser redirect or client amount as payment confirmation.
 
 ## Native checkout recovery foundation
 

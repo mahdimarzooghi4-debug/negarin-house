@@ -119,3 +119,17 @@ export async function readOrder(token: string, id: string, signal?: AbortSignal)
   if (!result || result.id.toLowerCase() !== id.toLowerCase()) throw new Error("اطلاعات سفارش معتبر نیست.");
   return result;
 }
+
+export async function readOrderImage(token: string, orderId: string, imageId: string, signal?: AbortSignal): Promise<string> {
+  if (!isUuid(orderId) || !isUuid(imageId)) throw new Error("شناسه تصویر سفارش معتبر نیست.");
+  const value = record(await apiJson(`/api/v1/customer/orders/${orderId}/images/${imageId}`, token, { signal }));
+  if (!value || typeof value.id !== "string" || value.id.toLowerCase() !== imageId.toLowerCase() ||
+      value.contentType !== "image/webp" || !Number.isInteger(value.width) || (value.width as number) < 1 ||
+      !Number.isInteger(value.height) || (value.height as number) < 1 ||
+      !Number.isInteger(value.byteLength) || (value.byteLength as number) < 1 ||
+      typeof value.url !== "string") throw new Error("تصویر سفارش معتبر نیست.");
+  let url: URL;
+  try { url = new URL(value.url); } catch { throw new Error("نشانی تصویر سفارش معتبر نیست."); }
+  if (url.protocol !== "https:" || url.username || url.password) throw new Error("نشانی تصویر سفارش معتبر نیست.");
+  return url.toString();
+}
