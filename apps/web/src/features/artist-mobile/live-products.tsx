@@ -113,7 +113,7 @@ export function ArtistProductEditorLive({id}:{id:string}){
     const amount=digits(price.trim()),name=title.trim();
     const specifications=[dimensions,materials,weight,color,technique,careInstructions].map(value=>value.trim()||null);
     const limits=[500,500,200,200,500,2000];
-    if(specifications.some((value,index)=>value!==null&&value.length>limits[index])){setError("طول یکی از مشخصات اثر از حد مجاز بیشتر است.");return;}
+    if(specifications.some((value,index)=>{const limit=limits[index];return value!==null&&limit!==undefined&&value.length>limit;})){setError("طول یکی از مشخصات اثر از حد مجاز بیشتر است.");return;}
     if(!name||name.length>200||!/^[1-9]\d{0,18}$/.test(amount)||BigInt(amount)>9223372036854775807n){setError("نام و قیمت معتبر وارد کنید.");return;}
     lock.current=true;setBusy(true);setError("");setMessage("");
     try{
