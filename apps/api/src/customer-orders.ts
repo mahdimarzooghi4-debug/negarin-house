@@ -132,6 +132,31 @@ export class CustomerOrdersService {
       const expired = order.reservedUntil <= now;
       if (automatic && !expired) return null;
       if (!expired && version !== order.version) throw new ConflictException("order-state-changed");
+
+      // Releasing stock while a gateway session is still active must not make
+      // the attempt disappear from finance reconciliation. The gateway may
+      // still settle after this transaction, so never mark it as failed here.
+      const activePayments = await tx.paymentAttempt.findMany({
+        where: { orderId: id, status: { in: ["initializing", "pending"] } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+      });
+      for (const attempt of activePayments) {
+        const nextVersion = attempt.version + 1;
+        await tx.paymentAttempt.update({
+          where: { id: attempt.id },
+          data: { status: "reconciliation_required", version: nextVersion }
+        });
+        await tx.paymentEvent.create({
+          data: {
+            attemptId: attempt.id,
+            version: nextVersion,
+            status: "reconciliation_required",
+            reason: "reservation-released-with-active-payment",
+            actorUserId: expired ? null : userId,
+            requestId
+          }
+        });
+      }
       for (const item of order.items) {
         await tx.$queryRaw`SELECT "id" FROM "artist_products" WHERE "id" = ${item.productId}::uuid FOR UPDATE`;
         const p = await tx.artistProduct.findUniqueOrThrow({ where: { id: item.productId } });
@@ -141,7 +166,16 @@ export class CustomerOrdersService {
           previousQuantity: p.stockQuantity, stockQuantity: p.stockQuantity + item.quantity, inventoryVersion: p.inventoryVersion + 1,
           reason: expired ? "order-expired" : "order-cancelled", requestId } });
       }
-      return orderView(await tx.customerOrder.update({ where: { id }, data: { status: expired ? "expired" : "cancelled", version: { increment: 1 }, releasedAt: now }, include: orderInclude }));
+      return orderView(await tx.customerOrder.update({
+        where: { id },
+        data: {
+          status: expired ? "expired" : "cancelled",
+          ...(activePayments.length ? { paymentStatus: "reconciliation_required" as const } : {}),
+          version: { increment: 1 },
+          releasedAt: now
+        },
+        include: orderInclude
+      }));
     }, { timeout: 15000 });
   }
   async cancel(context: AuthorizationContext, id: string, version: number, requestId: string) {
