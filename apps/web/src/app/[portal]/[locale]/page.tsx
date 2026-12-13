@@ -6,6 +6,7 @@ import { AdminServiceRequestsLive } from "../../../features/admin/live-service-r
 import { AdminFinanceOperationsLive } from "../../../features/admin/live-finance-operations";
 import { AdminServiceEventMonitoringLive } from "../../../features/admin/live-service-event-monitoring";
 import { AdminServiceEventOperationsLive } from "../../../features/admin/live-service-event-operations";
+import { AdminProductReviewsLive } from "../../../features/admin/live-product-reviews";
 import { SupportingOrganizationSupportOperationsLive } from "../../../features/supporting-organization/live-support-operations";
 import CustomerMobileAccountLive from "../../../features/customer-mobile/live-account";
 import {ArtistProductsListLive,ArtistProductEditorLive} from "../../../features/artist-mobile/live-products";
@@ -65,6 +66,8 @@ export default async function LocalizedPortalPage({
   if(portal==="admin" && locale==="finance") return <AdminFinanceOperationsLive />;
   if(portal==="admin" && locale==="monitoring") return <AdminServiceEventMonitoringLive />;
   if(portal==="admin" && locale==="service-events") return <AdminServiceEventOperationsLive />;
+  if(portal==="admin" && locale==="product-reviews") return <AdminProductReviewsLive mode="queue" />;
+  if(portal==="admin" && locale==="product-review") return <AdminProductReviewsLive mode="detail" id={parseRequiredUuidQuery(query.id)??"invalid"} />;
 
   if (portal === "customer" && locale === "artist-store") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerArtistStoreLive key={id} id={id}/>;}
   if (portal === "customer" && locale === "story-viewer") {const id=parseRequiredUuidQuery(query.id)??"";return <CustomerStoryViewerLive key={id} id={id}/>;}
