@@ -38,7 +38,7 @@ Polling depends on a running API and a healthy database; after downtime, startup
 
 18 checkout/pagination contract tests, 4 expiry scheduler lifecycle tests and 11 PostgreSQL HTTP tests cover exact arithmetic, immutable snapshots, repeat requests, account/role isolation, last-unit contention, price/address/cart conflicts, cancellation/restocking, expiry races, pagination, reserve/release rollback and retry after batch failure. Full CI runs migration reset/deploy, dependency audit, lint/types, tests, production build and browser regressions.
 
-Customer UI binding and deployment remain pending. Next work: verified payment state machine and outbox/provider adapter, final shipping quotations and payable amounts, Artist fulfillment/read access and operational expiry monitoring. Paid-order transitions must be added with the same order lock and must reject expired/released reservations. Never treat a browser redirect or client amount as payment confirmation.
+Customer web and mobile-web order-detail image binding is implemented; native-app binding and deployment remain pending. Next work: verified payment state machine and outbox/provider adapter, final shipping quotations and payable amounts, Artist fulfillment/read access and operational expiry monitoring. Paid-order transitions must be added with the same order lock and must reject expired/released reservations. Never treat a browser redirect or client amount as payment confirmation.
 
 ## Native checkout recovery foundation
 
