@@ -59,10 +59,9 @@ export function AdminFinanceOperationsLive(){
   try{const r=await fetch(mode==="payments"?"/api/admin/payment-reconciliation?page="+page+"&pageSize=20":"/api/admin/refund-reviews?page="+page+"&pageSize=20",{cache:"no-store"});
    if(r.status===401||r.status===403){setLoad("unauthorized");return;}
    if(!r.ok){setLoad("error");return;}
-   const data=await responseJson(r),parsed=parsePage(data,mode==="payments"?parsePayment:parseRefund);
-   if(!parsed){setLoad("error");return;}
-   if(mode==="payments")setPayments(parsed as Page<PaymentRow>);else setRefunds(parsed as Page<RefundRow>);
-   setLoad(parsed.items.length?"ready":"empty");
+   const data=await responseJson(r);
+   if(mode==="payments"){const parsed=parsePage(data,parsePayment);if(!parsed){setLoad("error");return;}setPayments(parsed);setLoad(parsed.items.length?"ready":"empty");}
+   else{const parsed=parsePage(data,parseRefund);if(!parsed){setLoad("error");return;}setRefunds(parsed);setLoad(parsed.items.length?"ready":"empty");}
   }catch{setLoad("error");}
  },[mode,page]);
  useEffect(()=>{void loadPage();},[loadPage]);
@@ -97,7 +96,7 @@ export function AdminFinanceOperationsLive(){
    <dl className={styles.details}><div><dt>مبلغ تلاش پرداخت</dt><dd>{money(row.amountToman)}</dd></div><div><dt>درگاه</dt><dd>{row.provider}</dd></div><div><dt>وضعیت سفارش</dt><dd>{row.order.status} · پرداخت: {row.order.paymentStatus}</dd></div><div><dt>مبلغ نهایی پیش‌فاکتور</dt><dd>{money(row.order.quote?.payableToman??"")}</dd></div><div><dt>رسید</dt><dd>{row.receipt?money(row.receipt.amount)+" · "+row.receipt.unit:"ثبت نشده"}</dd></div><div><dt>آخرین تغییر</dt><dd>{date(row.updatedAt)}</dd></div></dl>
    <h3>آخرین رویدادها</h3><ul className={styles.events}>{row.events.map((ev,i)=><li key={ev.version+"-"+i}><b>{labelStatus(ev.status)}</b> · نسخه {ev.version} · {date(ev.createdAt)}{ev.reason&&<p>{ev.reason}</p>}</li>)}</ul>
    <button className={styles.secondary} disabled={busy===row.id} onClick={()=>void loadEvents(row.id)}>{events[row.id]?"تازه‌سازی سوابق کامل":"نمایش سابقهٔ کامل"}</button>
-   {events[row.id]&&<ol className={styles.events}>{events[row.id].items.map((ev,i)=><li key={ev.version+"-"+i}><b>{labelStatus(ev.status)}</b> · نسخه {ev.version} · {date(ev.createdAt)}{ev.reason&&<p>{ev.reason}</p>}</li>)}</ol>}
+   {events[row.id]&&<ol className={styles.events}>{events[row.id]?.items.map((ev,i)=><li key={ev.version+"-"+i}><b>{labelStatus(ev.status)}</b> · نسخه {ev.version} · {date(ev.createdAt)}{ev.reason&&<p>{ev.reason}</p>}</li>)}</ol>}
   </article>)}</section>}
   {load==="ready"&&mode==="refunds"&&refunds&&<section className={styles.list}>{refunds.items.map(row=><article className={styles.card} key={row.shipmentId}>
    <div className={styles.cardHead}><div><h2>پروندهٔ بررسی بازپرداخت</h2><p>مرسوله <bdi>{row.shipmentId}</bdi></p></div><span className={styles.badge}>{labelStatus(row.resolution)}</span></div>

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { authenticatedProxy } from "../../../../../server/api-proxy";
+import { authenticatedProxy } from "../../../../server/api-proxy";
 function query(request:NextRequest):string|null{
  const p=request.nextUrl.searchParams;
  if([...p.keys()].some(k=>(k!=="page"&&k!=="pageSize")||p.getAll(k).length!==1))return null;
