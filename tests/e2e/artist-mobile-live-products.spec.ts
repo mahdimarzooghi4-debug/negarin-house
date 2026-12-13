@@ -4,7 +4,7 @@ test.use({viewport:{width:390,height:844}});
 const id="00000000-0000-4000-8000-000000000001";
 const imageId="00000000-0000-4000-8000-000000000002";
 const base={
- id,title:"گلدان سفالی",description:"ساخت دست",category:"سفالگری",priceToman:"2450000",
+ id,title:"گلدان سفالی",description:"ساخت دست",category:"سفالگری",dimensions:null,materials:null,weight:null,color:null,technique:null,careInstructions:null,priceToman:"2450000",
  publicationStatus:"draft",version:1,inventoryVersion:2,stockQuantity:0,availability:"out_of_stock",
  archivedAt:null,updatedAt:"2026-11-06T10:00:00.000Z",imageIds:[] as string[]
 };
@@ -23,7 +23,7 @@ test("artist mobile editor keeps inventory separate and only submits its current
   await page.route("**/api/artist/products/"+id,route=>{
     if(route.request().method()==="PATCH"){
       const body=route.request().postDataJSON();
-      expect(body).toEqual({version:1,title:"گلدان سفالی",description:"ساخت دست",category:"سفالگری",priceToman:"2500000"});
+      expect(body).toEqual({version:1,title:"گلدان سفالی",description:"ساخت دست",category:"سفالگری",dimensions:null,materials:null,weight:null,color:null,technique:null,careInstructions:null,priceToman:"2500000"});
       product={...product,priceToman:body.priceToman};
     }
     return route.fulfill({json:product});
