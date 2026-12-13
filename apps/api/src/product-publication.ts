@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { canAccessStaffDomain, canEditArtistProduct, type AuthorizationContext } from "@negarin/authz";
 import { enforceDecision } from "./authorization.guard.js";
