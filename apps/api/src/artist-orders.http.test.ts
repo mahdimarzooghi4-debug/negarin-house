@@ -409,16 +409,14 @@ describe("Artist preparation HTTP and PostgreSQL", () => {
     expect((await refund(s.finance, s.shipmentId, approveBody)).statusCode).toBe(201);
   });
 
-  it("refuses inconsistent payment receipt unit, amount or provider", async () => {
+  it("keeps payment receipt evidence immutable and accepts the intact verified receipt", async () => {
     const s = await refundCase();
     const p = await db.paymentAttempt.findFirstOrThrow({ where: { orderId: s.id }, include: { receipt: true } });
     const where = { id: p.receipt!.id };
     for (const data of [{ unit: "rial" }, { unit: "toman", amount: "1" }, { amount: p.amountToman, provider: "different-provider" }]) {
-      await db.paymentReceipt.update({ where, data });
-      expect((await refund(s.finance, s.shipmentId, approveBody)).statusCode).toBe(409);
+      await expect(db.paymentReceipt.update({ where, data })).rejects.toThrow();
     }
     expect(await db.shipmentRefundReview.count({ where: { shipmentId: s.shipmentId } })).toBe(0);
-    await db.paymentReceipt.update({ where, data: { provider: p.provider } });
     expect((await refund(s.finance, s.shipmentId, approveBody)).statusCode).toBe(201);
   });
 
