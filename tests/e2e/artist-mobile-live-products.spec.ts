@@ -102,3 +102,42 @@ test("artist inventory history reads this product only and clears a foreign resp
  await expect(section.getByText("از ۳ به ۰",{exact:false})).toHaveCount(0);
  expect(requests).toBe(2);
 });
+
+test("artist intentionally archives and restores the same owned product through existing buttons",async({page})=>{
+ let product={...base,archivedAt:null as string|null};
+ let commands=0, archivedListReads=0;
+ page.on("dialog",dialog=>void dialog.accept());
+ await page.route(url=>url.pathname==="/api/artist/products",route=>{
+  const archived=new URL(route.request().url()).searchParams.get("includeArchived")==="true";
+  if(archived)archivedListReads++;
+  return route.fulfill({json:product.archivedAt&&!archived?[]:[product]});
+ });
+ await page.route("**/api/artist/products/"+id,route=>route.fulfill({json:product}));
+ await page.route("**/api/artist/products/"+id+"/archive",route=>{
+  expect(route.request().method()).toBe("POST");
+  expect(route.request().postData()).toBeNull();
+  commands++;product={...product,version:product.version+1,archivedAt:base.updatedAt};
+  return route.fulfill({status:201,json:product});
+ });
+ await page.route("**/api/artist/products/"+id+"/restore",route=>{
+  expect(route.request().method()).toBe("POST");
+  commands++;product={...product,version:product.version+1,archivedAt:null};
+  return route.fulfill({status:201,json:product});
+ });
+ await page.goto("/artist-mobile/product-editor?id="+id);
+ await expect(page.getByRole("button",{name:"بایگانی محصول",exact:true})).toBeVisible();
+ expect(commands).toBe(0);
+ await page.getByRole("button",{name:"بایگانی محصول",exact:true}).click();
+ await expect(page.getByText("بایگانی محصول از سرور تأیید شد.")).toBeVisible();
+ await expect(page.getByRole("button",{name:"ثبت موجودی"})).toBeDisabled();
+ await page.goto("/artist-mobile/products");
+ await expect(page.getByText("محصولی مطابق این وضعیت یافت نشد.")).toBeVisible();
+ expect(archivedListReads).toBe(0);
+ await page.getByRole("button",{name:"بایگانی",exact:true}).click();
+ await expect(page.getByRole("heading",{name:base.title,exact:true})).toBeVisible();
+ expect(archivedListReads).toBe(1);
+ await page.getByRole("link",{name:"مدیریت محصول"}).click();
+ await page.getByRole("button",{name:"بازگردانی از بایگانی"}).click();
+ await expect(page.getByText("بازگردانی محصول از سرور تأیید شد.")).toBeVisible();
+ expect(commands).toBe(2);
+});
