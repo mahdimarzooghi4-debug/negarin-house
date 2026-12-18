@@ -39,7 +39,7 @@ done
 [[ "$ready" == 1 ]]
 
 # Explicit one-shot migration, never run during application startup.
-docker run --rm --network "$net" "${api_env[@]}" "$api" pnpm prisma:migrate:deploy
+docker run --rm --network "$net" "${api_env[@]}" "$api" node node_modules/prisma/build/index.js migrate deploy
 docker run -d --name "${name}-api" --network "$net" --network-alias api "${api_env[@]}" "$api"
 docker run -d --name "${name}-web" --network "$net" --network-alias web \
   -e NEGARIN_API_URL=http://api:4000 "$web"

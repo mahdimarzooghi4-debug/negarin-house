@@ -82,7 +82,7 @@ PostgreSQL and Redis and inject real settings at runtime through an operator
 secret mechanism. Do not copy fixture credentials or scripts. In an
 independently approved environment run the migration explicitly as a one-shot
 API container, with the same private DB settings:
-`pnpm prisma:migrate:deploy`. Neither application automatically migrates.
+`node node_modules/prisma/build/index.js migrate deploy`. Neither application automatically migrates.
 Set the web `NEGARIN_API_URL` to the private API origin. The web target
 defaults to preview and dev-session attachment off. Place HTTPS ingress in
 front of the web; do not expose the database, Redis or private API.
