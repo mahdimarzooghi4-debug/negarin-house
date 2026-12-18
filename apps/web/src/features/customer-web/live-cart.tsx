@@ -35,6 +35,19 @@ export default function CustomerCartLive(){
     finally{busy.current=false;setWorking(false);}
   }
 
+  async function clearCart(){
+    if(!cart||cart.items.length===0||busy.current||loading||error)return;
+    if(!window.confirm("همهٔ اقلام سبد خرید حذف شوند؟ سفارش‌های ثبت‌شده و پرداخت‌ها تغییری نمی‌کنند."))return;
+    busy.current=true;setWorking(true);setError("");
+    try{
+      const result=await requestCart("/api/customer/cart",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({version:cart.version})});
+      if(result.version!==cart.version+1||result.items.length!==0||result.subtotalToman!=="0"||result.canCheckout)
+        throw new Error("خالی‌شدن سبد تأیید نشد. سبد خرید را تازه کنید.");
+      setCart(result);
+    }catch(error){setError(error instanceof Error?error.message:"نتیجهٔ خالی‌کردن مشخص نیست. سبد خرید را تازه کنید.");setCart(null);}
+    finally{busy.current=false;setWorking(false);}
+  }
+
   const content=<>
     <div className="fg-9890a7b8e5" dir="rtl"><h1>سبد خرید</h1><Link href="/customer/products">ادامهٔ کشف آثار</Link></div>
     {loading&&<p role="status" className={styles.empty}>در حال دریافت سبد خرید…</p>}
@@ -53,7 +66,7 @@ export default function CustomerCartLive(){
           {item.product&&<div className={styles.cartImage}><ProductImage product={item.product}/></div>}
         </article>)}
       </div>
-      <aside className="fg-e8dcb6caf1" dir="rtl"><h2>خلاصه سبد</h2><p>{cart.subtotalToman===null?"جمع مبلغ قابل محاسبه نیست":formatToman(cart.subtotalToman)}</p>{cart.canCheckout?<Link href="/customer/address-book" className={`fg-321947be2e ${styles.productLink}`}>انتخاب آدرس</Link>:<button disabled className={`fg-321947be2e ${styles.productLink}`}>انتخاب آدرس</button>}</aside>
+      <aside className="fg-e8dcb6caf1" dir="rtl"><h2>خلاصه سبد</h2>{cart.items.length>0&&<div className={styles.cartControls}><button type="button" disabled={working} onClick={()=>void clearCart()}>خالی‌کردن سبد</button></div>}<p>{cart.subtotalToman===null?"جمع مبلغ قابل محاسبه نیست":formatToman(cart.subtotalToman)}</p>{cart.canCheckout?<Link href="/customer/address-book" className={`fg-321947be2e ${styles.productLink}`}>انتخاب آدرس</Link>:<button disabled className={`fg-321947be2e ${styles.productLink}`}>انتخاب آدرس</button>}</aside>
     </section>}
   </>;
   return <CustomerLiveNavigation.Provider value={true}><main className={`customer-web-design ${styles.page}`} lang="fa" dir="ltr"><CustomerCartWeb content={content}/></main></CustomerLiveNavigation.Provider>;

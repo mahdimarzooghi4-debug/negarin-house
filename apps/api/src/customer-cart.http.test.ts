@@ -127,6 +127,22 @@ describe("Customer cart HTTP and PostgreSQL concurrency", () => {
     expect(clear.json()).toMatchObject({ version: 2, items: [] });
   });
 
+  it("clears only the verified customer's cart and leaves other carts and stock untouched", async () => {
+    const owner = await signIn("customer"), other = await signIn("customer"), staff = await signIn("staff"), p = await product();
+    expect((await put(owner, p.id, 2, 0)).statusCode).toBe(200);
+    expect((await put(other, p.id, 3, 0)).statusCode).toBe(200);
+    const clear = (customer: Customer, payload: Record<string, unknown>) => app.inject({
+      method: "DELETE", url: "/api/v1/customer/cart", headers: customer.headers, payload
+    });
+    expect((await clear(staff, {version: 1})).statusCode).toBe(403);
+    expect((await clear(owner, {version: 1, userId: other.userId})).statusCode).toBe(400);
+    expect((await clear(owner, {version: 0})).statusCode).toBe(409);
+    expect((await clear(owner, {version: 1})).json()).toEqual({version: 2, items: [], subtotalToman: "0", canCheckout: false});
+    expect((await get(other)).json()).toMatchObject({version: 1, items: [{productId: p.id, quantity: 3}], canCheckout: true});
+    expect(await database.artistProduct.findUniqueOrThrow({where: {id: p.id}})).toMatchObject({stockQuantity: 100, inventoryVersion: 0});
+    expect(await database.productInventoryEvent.count({where: {productId: p.id}})).toBe(0);
+  });
+
   it("rolls back the revision when inserting a cart item fails", async () => {
     const customer = await signIn("customer"), p = await product(); await get(customer);
     const cart = await database.customerCart.findUniqueOrThrow({ where: { userId: customer.userId } });
