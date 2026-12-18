@@ -123,3 +123,19 @@ MinIO result is H.264/yuv420p and decodes to the expected blue pixels. Anonymous
 other-artist, draft-public, unsigned and stale-version accesses are denied.
 No external media source, video workload/scale, physical client playback or
 production ingress is verified.
+
+### Source-off synthetic recovery rehearsal
+
+CI captures a native custom-format PostgreSQL dump and a manifest of exactly
+one generated private image (object key, bytes and SHA-256). Source app,
+database, Redis and MinIO then remain stopped. A new private network, fresh
+PostgreSQL and independent private bucket, web and API are started.
+`pg_restore --exit-on-error` recovers the database; an immutable write
+recovers the one object. The owner sees the same product/image IDs and
+identical signed bytes; another artist, anonymous and unsigned access are
+denied. Synthetic credentials and backups stay in a private host temporary
+directory, cleaned on exit, never uploaded.
+
+This is not evidence of bulk historical object or queue recovery, live
+snapshot consistency, backup retention/encryption policy, RPO/RTO, a session
+invalidation plan, or operational production disaster recovery.
