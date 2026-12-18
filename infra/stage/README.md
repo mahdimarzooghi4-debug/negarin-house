@@ -92,7 +92,7 @@ front of the web; do not expose the database, Redis or private API.
 
 The CI rehearsal uses only an internal Docker network, a disposable DB and
 Redis, a nonpersistent synthetic identity fixture streamed from the CI checkout,
-and actual Next BFF + Nest + PostgreSQL user-scoped cart requests. It does not
+and actual Next BFF + Nest + PostgreSQL user-scoped cart and internal product-review requests. It does not
 assert real public sign-in/SMS, HTTPS, storage/media, background worker, live
 commerce/shipping, export, backup/restore or operational readiness. The complete
 three-artifact Stage contract above remains the separate acceptance target.

@@ -17,7 +17,7 @@ function canonicalMutationOrigin(request: NextRequest): string | null {
   if (configured === undefined) return request.nextUrl.origin;
   try {
     const url = new URL(configured);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hostname.includes("*") ||
         url.pathname !== "/" || url.search || url.hash) return null;
     return url.origin;
   } catch {

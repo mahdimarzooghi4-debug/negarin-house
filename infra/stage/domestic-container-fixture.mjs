@@ -28,11 +28,12 @@ const codes = new Map();
 const identity = new IdentityCore(db, { async send(phone, code) { codes.set(phone, code); } },
   "isolated-container-fixture-only-not-an-operator-secret");
 const contexts = new ActiveContextResolver(db);
-async function actor(role) {
+async function actor(role, domain) {
   const phone = `+1555${randomInt(1_000_000, 9_999_999)}`;
   await identity.requestCode(phone);
   const session = await identity.verifyCode(phone, codes.get(phone));
-  const grant = await db.roleGrant.create({ data: { userId: session.userId, role } });
+  const grant = await db.roleGrant.create({ data: { userId: session.userId, role,
+    ...(domain ? { staffDomains: { create: [{ domain }] } } : {}) } });
   assert.ok(await contexts.select(session.sessionToken, grant.id));
   return session;
 }
@@ -65,7 +66,24 @@ try {
   const readBack = await (await viaWeb(customer)).json();
   assert.equal(readBack.version, cart.version + 1);
   assert.deepEqual(readBack.items, []);
-  console.log("PASS: real isolated web→API→PostgreSQL cart read/clear/read-back; anonymous, foreign data and wrong role denied");
+  const reviewer = await actor("staff", "products");
+  const financeStaff = await actor("staff", "finance");
+  const artistCommand = (path, body) => fetch(api + "/artist/products" + path, { method: "POST",
+    headers: { authorization: `Bearer ${artist.sessionToken}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const draft = await artistCommand("", { title: "اثر در انتظار بررسی آزمایشی", description: "شرح آزمون", priceToman: "1200" });
+  assert.equal(draft.status, 201);
+  const review = await draft.json();
+  assert.equal((await artistCommand("/" + review.id + "/submit", { version: review.version })).status, 201);
+  const reviewURL = web + "/api/admin/product-reviews/" + review.id;
+  const adminAction = (session, origin) => fetch(reviewURL + "/request-changes", { method: "POST",
+    headers: { origin, "content-type": "application/json", cookie: `negarin_session=${session.sessionToken}` },
+    body: JSON.stringify({ version: review.version + 1, reason: "شرح آزمایشی را تکمیل کنید" }) });
+  assert.equal((await adminAction(reviewer, "http://api:4000")).status, 403);
+  assert.equal((await adminAction(financeStaff, web)).status, 403);
+  assert.equal((await adminAction(reviewer, web)).status, 201);
+  const afterReview = await fetch(reviewURL, { headers: { cookie: `negarin_session=${reviewer.sessionToken}` } });
+  assert.equal((await afterReview.json()).publicationStatus, "changes_requested");
+  console.log("PASS: real isolated cart mutation and scoped admin review read-back; anonymous, foreign data, wrong origins and scopes denied");
 } finally {
   await db.$disconnect();
 }
