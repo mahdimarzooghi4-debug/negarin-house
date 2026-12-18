@@ -23,7 +23,7 @@ test("customer cart clears only on confirmation and refuses stale empty response
  await expect(page.getByRole("heading",{name:"اثر آزمون"})).toBeVisible();
  confirm=true;
  await action.click();
- await expect(page.getByRole("alert")).toContainText("خالی‌شدن سبد تأیید نشد");
+ await expect(page.getByRole("alert").filter({hasText:"خالی‌شدن سبد تأیید نشد"})).toBeVisible();
  await expect(page.getByText("سبد خرید شما خالی است.")).toHaveCount(0);
  await page.getByRole("button",{name:"تازه‌سازی سبد"}).click();
  await action.click();
