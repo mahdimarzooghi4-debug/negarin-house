@@ -81,3 +81,24 @@ test("artist mobile without an active artist role does not show product content"
   await expect(page.locator("main").getByRole("alert")).toContainText("نقش فعال");
   await expect(page.getByRole("heading",{name:base.title,exact:true})).toHaveCount(0);
 });
+
+test("artist inventory history reads this product only and clears a foreign response",async({page})=>{
+ await page.route("**/api/artist/products/"+id,route=>route.fulfill({json:base}));
+ let requests=0;
+ const events=[{previousQuantity:3,stockQuantity:0,inventoryVersion:2,createdAt:base.updatedAt}];
+ await page.route("**/api/artist/products/"+id+"/inventory-history",route=>{
+  expect(route.request().method()).toBe("GET");
+  const productId=++requests===1?id:imageId;
+  return route.fulfill({json:{productId,events}});
+ });
+ await page.goto("/artist-mobile/product-editor?id="+id);
+ const section=page.getByRole("region",{name:"سوابق موجودی همین محصول"});
+ await expect(section).toBeVisible();
+ expect(requests).toBe(0);
+ await section.getByRole("button",{name:"نمایش سوابق موجودی"}).click();
+ await expect(section.getByText("از ۳ به ۰",{exact:false})).toBeVisible();
+ await section.getByRole("button",{name:"تازه‌سازی سوابق موجودی"}).click();
+ await expect(section).toContainText("سوابق موجودی این محصول در دسترس نیست");
+ await expect(section.getByText("از ۳ به ۰",{exact:false})).toHaveCount(0);
+ expect(requests).toBe(2);
+});

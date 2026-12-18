@@ -6,6 +6,7 @@ import "@fontsource/material-icons-round";
 import {formatToman,isUuid} from "../corporate-buyer/live-data";
 import {parseArtistProduct,parseArtistProducts,requestArtistProduct,type ArtistProduct} from "./live-products-data";
 import styles from "./live-products.module.css";
+import {parseArtistInventoryHistory,type ArtistInventoryHistory} from "./inventory-history-data";
 
 const statuses:Record<ArtistProduct["publicationStatus"],string>={
   draft:"پیش‌نویس",under_review:"در حال بررسی",changes_requested:"نیاز به اصلاح",
@@ -93,6 +94,33 @@ export function ArtistProductsListLive(){
     </section><Navigation/>
   </main>;
 }
+function ArtistInventoryHistoryPanel({productId}:{productId:string}){
+ const [requestNumber,setRequestNumber]=useState(0),[busy,setBusy]=useState(false),[history,setHistory]=useState<ArtistInventoryHistory|null>(null),[error,setError]=useState("");
+ useEffect(()=>{
+  if(!requestNumber||!isUuid(productId))return;
+  const controller=new AbortController();setHistory(null);setBusy(true);setError("");
+  void fetch("/api/artist/products/"+productId.toLowerCase()+"/inventory-history",{cache:"no-store",signal:controller.signal})
+   .then(async r=>{
+    if(r.status===401||r.status===403)throw Error("برای دیدن سوابق موجودی، دسترسی هنرمند لازم است.");
+    if(r.status===404)throw Error("سوابق موجودی این محصول در دسترس نیست.");
+    if(!r.ok)throw Error("دریافت سوابق موجودی ممکن نشد.");
+    const result=parseArtistInventoryHistory(await r.json(),productId);
+    if(!result)throw Error("سوابق موجودی این محصول در دسترس نیست.");
+    if(!controller.signal.aborted)setHistory(result);
+   }).catch((e:unknown)=>{if(!controller.signal.aborted)setError(errorText(e));})
+   .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+  return()=>controller.abort();
+ },[productId,requestNumber]);
+ const dates=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"medium",timeStyle:"short"});
+ return <section className={styles.form} aria-label="سوابق موجودی همین محصول">
+  <button type="button" disabled={busy} onClick={()=>setRequestNumber(x=>x+1)}>{busy?"در حال دریافت سوابق…":history?"تازه‌سازی سوابق موجودی":"نمایش سوابق موجودی"}</button>
+  {error&&<p role="status">{error}</p>}
+  {history&&(history.events.length? <ol>{history.events.map(event=><li key={event.inventoryVersion}>
+   از {number.format(event.previousQuantity)} به {number.format(event.stockQuantity)} · {dates.format(new Date(event.createdAt))}
+  </li>)}</ol>:<p>هنوز تغییری در موجودی ثبت نشده است.</p>)}
+ </section>;
+}
+
 export function ArtistProductEditorLive({id}:{id:string}){
   const isNew=id==="";
   const [product,setProduct]=useState<ArtistProduct|null>(null),[ready,setReady]=useState(isNew);
@@ -246,7 +274,7 @@ export function ArtistProductEditorLive({id}:{id:string}){
           <label>افزودن تصویر<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||!editable||dirty||galleryDirty||product.imageIds.length>=8} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void uploadImage(file);}}/></label>
           {dirty&&<p>پیش از مدیریت تصاویر، تغییرات متن و قیمت را ذخیره کنید.</p>}
         </section>
-        <form className={styles.form} onSubmit={updateInventory}><h2>موجودی</h2><label>موجودی قابل فروش<input inputMode="numeric" disabled={busy} value={stock} onChange={e=>setStock(e.target.value)}/></label><button disabled={busy||product.stockQuantity===Number(digits(stock))||product.inventoryVersion>=2147483647} type="submit">ثبت موجودی</button></form>
+        <form className={styles.form} onSubmit={updateInventory}><h2>موجودی</h2><label>موجودی قابل فروش<input inputMode="numeric" disabled={busy} value={stock} onChange={e=>setStock(e.target.value)}/></label><button disabled={busy||product.stockQuantity===Number(digits(stock))||product.inventoryVersion>=2147483647} type="submit">ثبت موجودی</button></form><ArtistInventoryHistoryPanel key={product.id+":"+product.inventoryVersion} productId={product.id}/>
         <section className={styles.form}><h2>بررسی و انتشار</h2><p>ثبت پیش‌نویس، بررسی انسانی و انتشار مراحل مستقل هستند.</p>
           {["draft","changes_requested"].includes(product.publicationStatus)&&<button disabled={busy||dirty||galleryDirty||product.version>=2147483647} onClick={()=>void transition("submit")}>ارسال برای بررسی</button>}
           {product.publicationStatus==="approved"&&<button disabled={busy||dirty||galleryDirty||product.version>=2147483647} onClick={()=>void transition("publish")}>انتشار محصول تأییدشده</button>}
