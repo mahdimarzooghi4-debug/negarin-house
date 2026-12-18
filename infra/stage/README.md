@@ -63,3 +63,33 @@ This is not the immutable image/HTTPS/worker deployment rehearsal. The
 root Compose file provisions dependencies only; provider/image packaging and
 real public login remain separate acceptance gates. Do not copy fixture
 credentials or the fixture script into a deployable artifact.
+
+## Bounded domestic container candidate
+
+The `Dockerfile` provides web and API targets for one exact checked-out
+source revision. CI builds these with clean repository contents and inspects
+their image revision and non-root user. The targets are not pushed anywhere.
+Use a clean checkout, then build:
+
+```sh
+sha="$(git rev-parse HEAD)"
+docker build --target api --build-arg NEGARIN_SOURCE_SHA="$sha" -t "negarin-api:$sha" .
+docker build --target web --build-arg NEGARIN_SOURCE_SHA="$sha" -t "negarin-web:$sha" .
+```
+
+Record image IDs as well as the Git revision. Configure a private network,
+PostgreSQL and Redis and inject real settings at runtime through an operator
+secret mechanism. Do not copy fixture credentials or scripts. In an
+independently approved environment run the migration explicitly as a one-shot
+API container, with the same private DB settings:
+`pnpm prisma:migrate:deploy`. Neither application automatically migrates.
+Set the web `NEGARIN_API_URL` to the private API origin. The web target
+defaults to preview and dev-session attachment off. Place HTTPS ingress in
+front of the web; do not expose the database, Redis or private API.
+
+The CI rehearsal uses only an internal Docker network, a disposable DB and
+Redis, a nonpersistent synthetic identity fixture streamed from the CI checkout,
+and actual Next BFF + Nest + PostgreSQL user-scoped cart requests. It does not
+assert real public sign-in/SMS, HTTPS, storage/media, background worker, live
+commerce/shipping, export, backup/restore or operational readiness. The complete
+three-artifact Stage contract above remains the separate acceptance target.
