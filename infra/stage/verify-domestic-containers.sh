@@ -7,19 +7,22 @@ name="negarin-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 net="${name}-internal"
 api="negarin-api:${sha}"
 web="negarin-web:${sha}"
+worker="negarin-worker:${sha}"
 build_id=(--build-arg "NEGARIN_SOURCE_SHA=$sha")
 db_url="postgresql://negarin_smoke:synthetic_only@database:5432/negarin_smoke?schema=public"
 api_env=(-e "DATABASE_URL=$db_url" -e REDIS_URL=redis://redis:6379 -e WEB_URL=http://web:3000
-   -e S3_ENDPOINT=http://127.0.0.1:9000 -e OTEL_SDK_DISABLED=true)
+   -e S3_ENDPOINT=http://minio:9000 -e S3_BUCKET=negarin-smoke
+   -e S3_ACCESS_KEY_ID=negarin_smoke -e S3_SECRET_ACCESS_KEY=synthetic_storage_only -e OTEL_SDK_DISABLED=true)
 cleanup() {
-  docker rm -f "${name}-database" "${name}-redis" "${name}-api" "${name}-web" >/dev/null 2>&1 || true
+  docker rm -f "${name}-database" "${name}-redis" "${name}-api" "${name}-web" "${name}-worker" "${name}-minio" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
 docker build "${build_id[@]}" --target api -t "$api" .
 docker build "${build_id[@]}" --target web -t "$web" .
-for image in "$api" "$web"; do
+docker build "${build_id[@]}" --target worker -t "$worker" .
+for image in "$api" "$web" "$worker"; do
   [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" == "$sha" ]]
   [[ "$(docker image inspect --format '{{.Config.User}}' "$image")" == node ]]
   docker run --rm --network none --entrypoint test "$image" ! -e /app/apps/api/scripts/domestic-smoke-seed.mjs
@@ -29,6 +32,9 @@ docker network create --internal "$net"
 docker run -d --name "${name}-database" --network "$net" --network-alias database \
   -e POSTGRES_USER=negarin_smoke -e POSTGRES_PASSWORD=synthetic_only -e POSTGRES_DB=negarin_smoke postgres:17-alpine
 docker run -d --name "${name}-redis" --network "$net" --network-alias redis redis:8-alpine
+docker run -d --name "${name}-minio" --network "$net" --network-alias minio \
+  -e MINIO_ROOT_USER=negarin_smoke -e MINIO_ROOT_PASSWORD=synthetic_storage_only \
+  minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
 
 ready=0
 for _ in {1..30}; do
@@ -47,3 +53,7 @@ docker run -d --name "${name}-web" --network "$net" --network-alias web \
 # Fixture stays in the CI checkout; execution is piped over stdin and nothing is embedded in an image.
 docker run --rm -i --network "$net" -e NEGARIN_DISPOSABLE_CONTAINER_SMOKE=1 "${api_env[@]}" \
   "$api" node --input-type=module < infra/stage/domestic-container-fixture.mjs
+
+docker run -d --name "${name}-worker" --network "$net" "${api_env[@]}" "$worker"
+docker run --rm -i --network "$net" -e NEGARIN_WORKER_MEDIA_SMOKE=1 "${api_env[@]}" \
+  "$api" node --input-type=module < infra/stage/worker-media-container-fixture.mjs
