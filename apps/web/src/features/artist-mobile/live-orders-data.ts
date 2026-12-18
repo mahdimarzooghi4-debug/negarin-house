@@ -36,7 +36,7 @@ function parseArtistShipment(v:unknown):ArtistShipment|null{
  if(v===null)return null;
  const s=record(v);
  const id=text(s.id), customerVersion=integer(s.customerVersion), carrierName=text(s.carrierName), trackingCode=text(s.trackingCode);
- if(!uuid.test(id)||!customerVersion||s.status!=="reported_dispatched"||s.source!=="artist_report"||s.carrierVerified!==false||!carrierName||!trackingCode||!isoDate(s.reportedAt))throw Error("گزارش ارسال سفارش معتبر نیست.");
+ if(!uuid.test(id)||s.status!=="reported_dispatched"||s.source!=="artist_report"||s.carrierVerified!==false||!carrierName||!trackingCode||!isoDate(s.reportedAt))throw Error("گزارش ارسال سفارش معتبر نیست.");
  let receipt:ArtistShipment["receipt"]=null;
  if(s.receipt!==null){const r=record(s.receipt);if(r.source!=="customer_confirmation"||!isoDate(r.receivedAt))throw Error("تأیید دریافت سفارش معتبر نیست.");receipt={source:"customer_confirmation",receivedAt:r.receivedAt};}
  let issue:ArtistShipment["issue"]=null;

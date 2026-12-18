@@ -25,9 +25,14 @@ describe("artist fulfillment detail response",()=>{
   expect(parsed.history).toEqual(detail.history);
   expect(parsed.shipment).toEqual(detail.shipment);
  });
+ it("accepts a newly reported shipment before any customer action (version zero)",()=>{
+  const shipment={...detail.shipment,customerVersion:0,issue:null};
+  expect(parseArtistOrderDetail({...detail,shipment}).shipment).toEqual(shipment);
+ });
  it("rejects malformed fulfillment fields rather than leaking unknown values to the panel",()=>{
   expect(()=>parseArtistOrderDetail({...detail,history:[{...detail.history[0],version:"2"}]})).toThrow();
   expect(()=>parseArtistOrderDetail({...detail,shipment:{...detail.shipment,customerVersion:"1"}})).toThrow();
+  expect(()=>parseArtistOrderDetail({...detail,shipment:{...detail.shipment,customerVersion:-1}})).toThrow();
   expect(()=>parseArtistOrderDetail({...detail,shipment:{...detail.shipment,carrierName:{name:"unexpected"}}})).toThrow();
   expect(()=>parseArtistOrderDetail({...detail,shipment:{...detail.shipment,issue:{...detail.shipment.issue,description:[]}}})).toThrow();
  });
