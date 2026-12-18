@@ -115,4 +115,10 @@ the unsigned object URL are denied. No real files or storage hosts are used.
 Do not use the test MinIO service name or credentials in deployment. A
 browser-reachable private S3 endpoint with the correct signing host, actual
 TLS and bucket policy must be validated on the destination. Story video uses
-a different synchronous FFmpeg path and is not included in this proof.
+a separate synchronous FFmpeg path. The API image includes Debian's
+FFmpeg/FFprobe packages and CI records its version. The isolated fixture generates
+1 second of blue 32×32 MPEG-4, submits as the owner, verifies the signed
+MinIO result is H.264/yuv420p and decodes to the expected blue pixels. Anonymous,
+other-artist, draft-public, unsigned and stale-version accesses are denied.
+No external media source, video workload/scale, physical client playback or
+production ingress is verified.

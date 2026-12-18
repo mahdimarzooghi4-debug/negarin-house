@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import "reflect-metadata";
 import sharp from "sharp";
 import { PrismaService } from "./dist/prisma.service.js";
@@ -125,6 +129,65 @@ try {
   assert.deepEqual([info.width, info.height, info.channels], [12, 9, 3]);
   assert.ok(data[0] > 220 && data[1] < 35 && data[2] < 35);
   console.log("PASS: real private MinIO product image, exact signed owner WebP pixels, no anonymous/foreign/unsigned reads");
+
+  const directory = await mkdtemp(join(tmpdir(), "negarin-container-video-"));
+  const run = (binary, args) => execFileSync(binary, args, { timeout: 10000, maxBuffer: 128 * 1024 });
+  try {
+    const input = join(directory, "synthetic.mp4");
+    const output = join(directory, "normalized.mp4");
+    run("ffmpeg", ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=32x32:r=15:d=1",
+      "-c:v", "mpeg4", "-threads", "1", "-y", input]);
+    const version = run("ffmpeg", ["-version"]).toString().split("\n")[0];
+    const probe = path => JSON.parse(run("ffprobe", ["-v", "error", "-show_entries",
+      "stream=codec_name,pix_fmt,width,height:format=duration", "-of", "json", path]).toString());
+    assert.equal(probe(input).streams[0].codec_name, "mpeg4");
+    await db.artistPublicProfile.create({ data: { artistId: artist.userId, published: true,
+      displayName: "هنرمند آزمایشی", biography: "شرح نمونه", craft: "سفال", city: "تهران" } });
+    const story = await db.artistStory.create({ data: { artistId: artist.userId, title: "روایت آزمایشی",
+      body: "فقط ویدئوی تولیدشدهٔ آزمایشی", published: true, publishedAt: new Date() } });
+    const path = "/api/artist/stories/" + story.id + "/video";
+    const command = { version: story.version, base64: (await readFile(input)).toString("base64") };
+    assert.equal((await send(web, path, null, command)).status, 401);
+    assert.equal((await send(web, path, foreign, command)).status, 404);
+    const uploaded = await send(web, path, artist, command);
+    assert.equal(uploaded.status, 201);
+    const saved = await uploaded.json();
+    assert.equal(saved.version, story.version + 1);
+    assert.equal(saved.published, false);
+    assert.equal((await send(web, path, artist, command)).status, 409);
+    const readPath = "/api/artist/stories/" + story.id + "/videos/" + saved.videoId;
+    assert.equal((await send(web, readPath, foreign)).status, 404);
+    assert.equal((await send(web, readPath, null)).status, 401);
+    assert.equal((await send(web, readPath.replace("/artist/", "/catalog/"), null)).status, 404);
+    const signedVideo = await send(web, readPath, artist);
+    assert.equal(signedVideo.status, 200);
+    assert.equal(signedVideo.headers.get("cache-control"), "no-store");
+    const data = await signedVideo.json();
+    assert.equal(data.contentType, "video/mp4");
+    assert.equal(data.expiresInSeconds, 300);
+    const signedURL = new URL(data.url);
+    assert.equal(signedURL.origin, minio);
+    assert.ok(signedURL.pathname.startsWith("/negarin-smoke/story-videos/"));
+    const unsignedURL = new URL(signedURL);
+    unsignedURL.search = "";
+    assert.equal((await fetch(unsignedURL, { redirect: "error" })).status, 403);
+    const bits = await fetch(signedURL, { redirect: "error" });
+    assert.equal(bits.status, 200);
+    assert.equal(bits.headers.get("content-type"), "video/mp4");
+    const bytes = Buffer.from(await bits.arrayBuffer());
+    assert.equal(bytes.length, data.byteLength);
+    await writeFile(output, bytes, { mode: 0o600 });
+    const normalized = probe(output);
+    assert.equal(normalized.streams.length, 1);
+    const track = normalized.streams[0];
+    assert.deepEqual([track.codec_name, track.pix_fmt, track.width, track.height], ["h264", "yuv420p", 32, 32]);
+    assert.ok(Number(normalized.format.duration) >= 0.9 && Number(normalized.format.duration) <= 1.1);
+    const rgb = run("ffmpeg", ["-nostdin", "-v", "error", "-i", output, "-frames:v", "1",
+      "-threads", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]);
+    assert.equal(rgb.length, 32 * 32 * 3);
+    assert.ok(rgb[0] < 35 && rgb[1] < 35 && rgb[2] > 220);
+    console.log("PASS: exact container FFmpeg story re-encode, signed H.264 blue pixels and private draft / owner / revision boundaries; " + version);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 } finally {
   storage.destroy();
   await db.$disconnect();
