@@ -35,20 +35,22 @@ const isoDate=(v:unknown):v is string=>typeof v==="string"&&Number.isFinite(Date
 function parseArtistShipment(v:unknown):ArtistShipment|null{
  if(v===null)return null;
  const s=record(v);
- if(!uuid.test(text(s.id))||!integer(s.customerVersion)||s.status!=="reported_dispatched"||s.source!=="artist_report"||s.carrierVerified!==false||!text(s.carrierName)||!text(s.trackingCode)||!isoDate(s.reportedAt))throw Error("گزارش ارسال سفارش معتبر نیست.");
+ const id=text(s.id), customerVersion=integer(s.customerVersion), carrierName=text(s.carrierName), trackingCode=text(s.trackingCode);
+ if(!uuid.test(id)||s.status!=="reported_dispatched"||s.source!=="artist_report"||s.carrierVerified!==false||!carrierName||!trackingCode||!isoDate(s.reportedAt))throw Error("گزارش ارسال سفارش معتبر نیست.");
  let receipt:ArtistShipment["receipt"]=null;
  if(s.receipt!==null){const r=record(s.receipt);if(r.source!=="customer_confirmation"||!isoDate(r.receivedAt))throw Error("تأیید دریافت سفارش معتبر نیست.");receipt={source:"customer_confirmation",receivedAt:r.receivedAt};}
  let issue:ArtistShipment["issue"]=null;
  if(s.issue!==null){const i=record(s.issue);
-  if(!text(i.kind)||!text(i.description)||!["open","in_review","closed"].includes(String(i.status))||!(i.resolution===null||text(i.resolution))||!(i.resolutionSummary===null||text(i.resolutionSummary)))throw Error("گزارش مشکل مرسوله معتبر نیست.");
+  const kind=text(i.kind), description=text(i.description);
+  if(!kind||!description||!["open","in_review","closed"].includes(String(i.status))||!(i.resolution===null||text(i.resolution))||!(i.resolutionSummary===null||text(i.resolutionSummary)))throw Error("گزارش مشکل مرسوله معتبر نیست.");
   let refundReview:NonNullable<ArtistShipment["issue"]>["refundReview"]=null;
   if(i.refundReview!==null){const r=record(i.refundReview);
    if(!["approved","rejected"].includes(String(r.decision))||!(r.amountToman===null||text(r.amountToman))||!isoDate(r.reviewedAt)||r.executionStatus!=="not_executed")throw Error("نتیجهٔ بررسی مرسوله معتبر نیست.");
    refundReview={decision:r.decision as "approved"|"rejected",amountToman:r.amountToman as string|null,reviewedAt:r.reviewedAt,executionStatus:"not_executed"};
   }
-  issue={kind:i.kind,description:i.description,status:i.status as "open"|"in_review"|"closed",resolution:i.resolution as string|null,resolutionSummary:i.resolutionSummary as string|null,refundReview};
+  issue={kind,description,status:i.status as "open"|"in_review"|"closed",resolution:i.resolution as string|null,resolutionSummary:i.resolutionSummary as string|null,refundReview};
  }
- return {id:s.id,customerVersion:s.customerVersion,status:"reported_dispatched",source:"artist_report",carrierVerified:false,carrierName:s.carrierName,trackingCode:s.trackingCode,reportedAt:s.reportedAt,receipt,issue};
+ return {id,customerVersion,status:"reported_dispatched",source:"artist_report",carrierVerified:false,carrierName,trackingCode,reportedAt:s.reportedAt,receipt,issue};
 }
 export function parseArtistOrderDetail(value:unknown):ArtistOrderDetail{
  const raw=record(value);
@@ -59,8 +61,9 @@ export function parseArtistOrderDetail(value:unknown):ArtistOrderDetail{
  if(keys.some(k=>!text(address[k])||!String(address[k]).trim()))throw Error("نشانی ارسال سفارش معتبر نیست.");
  const history:ArtistOrderHistory[]=[];
  for(const rawEvent of raw.history){const e=record(rawEvent);
-  if(!integer(e.version)||!statuses.includes(e.fromStatus as ArtistOrderStatus)||!statuses.includes(e.toStatus as ArtistOrderStatus)||!isoDate(e.createdAt))throw Error("تاریخچه آماده‌سازی معتبر نیست.");
-  history.push({version:e.version,fromStatus:e.fromStatus as ArtistOrderStatus,toStatus:e.toStatus as ArtistOrderStatus,createdAt:e.createdAt});
+  const version=integer(e.version);
+  if(!version||!statuses.includes(e.fromStatus as ArtistOrderStatus)||!statuses.includes(e.toStatus as ArtistOrderStatus)||!isoDate(e.createdAt))throw Error("تاریخچه آماده‌سازی معتبر نیست.");
+  history.push({version,fromStatus:e.fromStatus as ArtistOrderStatus,toStatus:e.toStatus as ArtistOrderStatus,createdAt:e.createdAt});
  }
  return {...base,shippingAddress:Object.fromEntries(keys.map(k=>[k,address[k]])) as ArtistShippingAddress,history,shipment:parseArtistShipment(raw.shipment)};
 }
