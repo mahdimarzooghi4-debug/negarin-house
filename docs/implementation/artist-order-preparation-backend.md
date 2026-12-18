@@ -19,4 +19,4 @@ Gateway stays disabled by default. No operational fake payment. Paid fixtures ex
 
 Contract tests cover permitted transitions and strict payload validation. PostgreSQL HTTP tests cover multi-artist snapshot ownership, privacy, role/ownership gates, unpaid exclusion, retry concurrency, independent progress, customer tracking, exact amounts, audit rollback and stale/invalid transitions. Run the full CI including migration reset/deploy and browser regressions before review.
 
-API only: UI binding, historical image delivery, carrier selection, dispatch/tracking, issues, delivery confirmation, refunds and settlement remain later work. No merge or deployment in this change.
+The Artist mobile-web order list now opens the owned order detail, displays its execution address and preparation history, and advances only the next server-permitted preparation step. Native-app fulfillment, carrier integration, delivery confirmation, refunds and settlement remain later work. CI and review are pending.
