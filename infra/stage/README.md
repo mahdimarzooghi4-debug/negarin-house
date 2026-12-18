@@ -106,7 +106,8 @@ registered on the real Redis queue, and that the exact event gets its single
 internal PostgreSQL receipt. This is not external notification or business
 delivery, and it does not exercise failover or scaling.
 
-Separately, CI provisions a disposable private MinIO bucket on the internal
+Separately, CI provisions a disposable private MinIO bucket (CI-only fixed upstream source commit,
+not the removed Docker Hub tag) on the internal
 network, then uploads a generated 12×9 PNG through the existing artist form
 API boundary. It reads the resulting authorized signed WebP and checks actual
 decoded dimensions and red pixels; another artist, an anonymous request and

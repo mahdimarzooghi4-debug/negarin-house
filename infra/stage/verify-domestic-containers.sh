@@ -8,6 +8,7 @@ net="${name}-internal"
 api="negarin-api:${sha}"
 web="negarin-web:${sha}"
 worker="negarin-worker:${sha}"
+minio_fixture="negarin-minio-ci:9e49d5e7"
 build_id=(--build-arg "NEGARIN_SOURCE_SHA=$sha")
 db_url="postgresql://negarin_smoke:synthetic_only@database:5432/negarin_smoke?schema=public"
 api_env=(-e "DATABASE_URL=$db_url" -e REDIS_URL=redis://redis:6379 -e WEB_URL=http://web:3000
@@ -28,13 +29,25 @@ for image in "$api" "$web" "$worker"; do
   docker run --rm --network none --entrypoint test "$image" ! -e /app/apps/api/scripts/domestic-smoke-seed.mjs
 done
 
+# The anonymous upstream image tag vanished. Build the fixture from a fixed upstream
+# commit through the Go module checksum database instead of using an unverified mirror.
+docker build -t "$minio_fixture" - <<'DOCKER'
+FROM golang:1.24.8-bookworm AS build
+RUN CGO_ENABLED=0 GOBIN=/out GOTOOLCHAIN=local go install -p 2 github.com/minio/minio@9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
+FROM debian:bookworm-slim
+COPY --from=build /out/minio /usr/local/bin/minio
+USER 65534:65534
+ENV HOME=/tmp
+ENTRYPOINT ["/usr/local/bin/minio"]
+DOCKER
+
 docker network create --internal "$net"
 docker run -d --name "${name}-database" --network "$net" --network-alias database \
   -e POSTGRES_USER=negarin_smoke -e POSTGRES_PASSWORD=synthetic_only -e POSTGRES_DB=negarin_smoke postgres:17-alpine
 docker run -d --name "${name}-redis" --network "$net" --network-alias redis redis:8-alpine
 docker run -d --name "${name}-minio" --network "$net" --network-alias minio \
   -e MINIO_ROOT_USER=negarin_smoke -e MINIO_ROOT_PASSWORD=synthetic_storage_only \
-  minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+  --tmpfs /data:rw,mode=1777 "$minio_fixture" server /data
 
 ready=0
 for _ in {1..30}; do
