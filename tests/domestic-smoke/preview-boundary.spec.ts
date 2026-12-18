@@ -13,8 +13,13 @@ test("preview-off domestic runtime advertises no export shell or sample panels",
   ]) {
     const response = await request.get("/preview/" + screen, { maxRedirects: 0 });
     expect(response.status(), screen).toBe(404);
+    expect(response.headers()["cache-control"], screen).toContain("no-store");
+    expect(await response.text(), screen).toBe("");
   }
 
+  const refused = await page.goto("/preview/export-partner/fr-dashboard?canvas=1");
+  expect(refused?.status()).toBe(404);
+  await expect(page.locator(".export-partner-design")).toHaveCount(0);
   expect((await request.get("/partner/fr")).status()).toBe(200);
   expect((await request.get("/service-partner/assigned-requests")).status()).toBe(200);
 });
