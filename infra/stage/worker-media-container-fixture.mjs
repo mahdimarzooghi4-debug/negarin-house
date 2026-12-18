@@ -143,7 +143,7 @@ try {
     assert.equal(probe(input).streams[0].codec_name, "mpeg4");
     await db.artistPublicProfile.create({ data: { artistId: artist.userId, published: true,
       displayName: "هنرمند آزمایشی", biography: "شرح نمونه", craft: "سفال", city: "تهران" } });
-    const story = await db.artistStory.create({ data: { artistId: artist.userId, title: "روایت آزمایشی",
+    const story = await db.artistStory.create({ data: { id: randomUUID(), artistId: artist.userId, title: "روایت آزمایشی",
       body: "فقط ویدئوی تولیدشدهٔ آزمایشی", published: true, publishedAt: new Date() } });
     const path = "/api/artist/stories/" + story.id + "/video";
     const command = { version: story.version, base64: (await readFile(input)).toString("base64") };

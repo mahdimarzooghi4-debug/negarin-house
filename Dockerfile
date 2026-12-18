@@ -23,7 +23,7 @@ CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"
 
 FROM versioned-runtime AS api
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
     && dpkg-query -W ffmpeg && rm -rf /var/lib/apt/lists/*
 USER node
 WORKDIR /app/apps/api
