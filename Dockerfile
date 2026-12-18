@@ -22,6 +22,10 @@ EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0", "--port", "3000"]
 
 FROM versioned-runtime AS api
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg=7:5.1.9-0+deb12u1 \
+    && dpkg-query -W ffmpeg && rm -rf /var/lib/apt/lists/*
+USER node
 WORKDIR /app/apps/api
 EXPOSE 4000
 CMD ["node", "dist/main.js"]
