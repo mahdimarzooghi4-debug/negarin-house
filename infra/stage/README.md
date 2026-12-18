@@ -96,3 +96,23 @@ and actual Next BFF + Nest + PostgreSQL user-scoped cart and internal product-re
 assert real public sign-in/SMS, HTTPS, storage/media, background worker, live
 commerce/shipping, export, backup/restore or operational readiness. The complete
 three-artifact Stage contract above remains the separate acceptance target.
+
+### Additional isolated worker and private image checks
+
+The same Dockerfile also builds a non-root `worker` target tagged to the same
+source revision. CI proves the existing domestic service-request command
+creates a single immutable event across an identical replay, that a worker is
+registered on the real Redis queue, and that the exact event gets its single
+internal PostgreSQL receipt. This is not external notification or business
+delivery, and it does not exercise failover or scaling.
+
+Separately, CI provisions a disposable private MinIO bucket (CI-only fixed upstream source commit,
+not the removed Docker Hub tag) on the internal
+network, then uploads a generated 12×9 PNG through the existing artist form
+API boundary. It reads the resulting authorized signed WebP and checks actual
+decoded dimensions and red pixels; another artist, an anonymous request and
+the unsigned object URL are denied. No real files or storage hosts are used.
+Do not use the test MinIO service name or credentials in deployment. A
+browser-reachable private S3 endpoint with the correct signing host, actual
+TLS and bucket policy must be validated on the destination. Story video uses
+a different synchronous FFmpeg path and is not included in this proof.

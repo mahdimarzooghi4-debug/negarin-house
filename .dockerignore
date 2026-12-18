@@ -9,6 +9,8 @@
 !apps/api/**
 !apps/web
 !apps/web/**
+!apps/worker
+!apps/worker/**
 !docs
 !docs/implementation
 !docs/implementation/*.json

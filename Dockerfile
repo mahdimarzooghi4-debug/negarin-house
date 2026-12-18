@@ -4,8 +4,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/* \
   && npm install --global pnpm@12.7.0
 COPY . .
-RUN pnpm install --frozen-lockfile --filter negarin-house --filter @negarin/api... --filter @negarin/web...
-RUN DATABASE_URL=postgresql://build.invalid:5432/not_used pnpm exec turbo build --filter=@negarin/api --filter=@negarin/web
+RUN pnpm install --frozen-lockfile --filter negarin-house --filter @negarin/api... --filter @negarin/web... --filter @negarin/worker...
+RUN DATABASE_URL=postgresql://build.invalid:5432/not_used pnpm exec turbo build --filter=@negarin/api --filter=@negarin/web --filter=@negarin/worker
 
 FROM build AS versioned-runtime
 ARG NEGARIN_SOURCE_SHA
@@ -24,4 +24,8 @@ CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"
 FROM versioned-runtime AS api
 WORKDIR /app/apps/api
 EXPOSE 4000
+CMD ["node", "dist/main.js"]
+
+FROM versioned-runtime AS worker
+WORKDIR /app/apps/worker
 CMD ["node", "dist/main.js"]
