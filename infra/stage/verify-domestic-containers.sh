@@ -42,7 +42,7 @@ done
 docker run --rm --network "$net" "${api_env[@]}" "$api" node node_modules/prisma/build/index.js migrate deploy
 docker run -d --name "${name}-api" --network "$net" --network-alias api "${api_env[@]}" "$api"
 docker run -d --name "${name}-web" --network "$net" --network-alias web \
-  -e NEGARIN_API_URL=http://api:4000 "$web"
+  -e NEGARIN_API_URL=http://api:4000 -e NEGARIN_WEB_ORIGIN=http://web:3000 "$web"
 
 # Fixture stays in the CI checkout; execution is piped over stdin and nothing is embedded in an image.
 docker run --rm -i --network "$net" -e NEGARIN_DISPOSABLE_CONTAINER_SMOKE=1 "${api_env[@]}" \

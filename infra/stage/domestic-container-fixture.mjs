@@ -55,6 +55,10 @@ try {
   assert.equal(cart.items[0].productId, product.id);
   assert.deepEqual((await (await viaWeb(other)).json()).items, []);
   assert.equal((await viaWeb(artist)).status, 403);
+  const wrongOrigin = await viaWeb(customer, { method: "DELETE", headers: {
+    origin: "http://api:4000", "content-type": "application/json" }, body: JSON.stringify({ version: cart.version }) });
+  assert.equal(wrongOrigin.status, 403);
+  assert.equal((await (await viaWeb(customer)).json()).version, cart.version);
   const cleared = await viaWeb(customer, { method: "DELETE", headers: {
     origin: web, "content-type": "application/json" }, body: JSON.stringify({ version: cart.version }) });
   assert.equal(cleared.status, 200);

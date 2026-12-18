@@ -83,7 +83,10 @@ secret mechanism. Do not copy fixture credentials or scripts. In an
 independently approved environment run the migration explicitly as a one-shot
 API container, with the same private DB settings:
 `node node_modules/prisma/build/index.js migrate deploy`. Neither application automatically migrates.
-Set the web `NEGARIN_API_URL` to the private API origin. The web target
+Set the web `NEGARIN_API_URL` to the private API origin and
+`NEGARIN_WEB_ORIGIN` to the exact public HTTPS web origin (no path or credentials).
+This explicit value keeps same-origin commands working behind ingress without
+trusting a forwarded host to grant authority. The web target
 defaults to preview and dev-session attachment off. Place HTTPS ingress in
 front of the web; do not expose the database, Redis or private API.
 

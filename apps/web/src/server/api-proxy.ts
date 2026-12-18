@@ -12,8 +12,22 @@ export function sessionTokenFromRequest(request: NextRequest): string | null {
   return isSessionToken(value) ? value : null;
 }
 
+function canonicalMutationOrigin(request: NextRequest): string | null {
+  const configured = process.env.NEGARIN_WEB_ORIGIN;
+  if (configured === undefined) return request.nextUrl.origin;
+  try {
+    const url = new URL(configured);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+        url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function rejectCrossOriginMutation(request: NextRequest): NextResponse | null {
-  if (isSameOriginMutation(request.headers.get("origin"), request.nextUrl.origin)) return null;
+  const canonical = canonicalMutationOrigin(request);
+  if (canonical && isSameOriginMutation(request.headers.get("origin"), canonical)) return null;
   return NextResponse.json({ error: { code: "forbidden", message: "Forbidden" } }, {
     status: 403,
     headers: { "Cache-Control": "no-store" }
