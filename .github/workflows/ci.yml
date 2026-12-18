@@ -71,3 +71,5 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - name: Domestic built-runtime smoke (real web, API and PostgreSQL)
+        run: pnpm exec playwright test --config playwright.domestic.config.ts

@@ -47,3 +47,19 @@ Merging to `main` may deploy to Stage later, but must never automatically promot
 Production requires:
 
 Stage → QA/Testing → Release Approval → Production.
+
+## Built-runtime domestic rehearsal
+
+CI runs a separate Chromium smoke against built Next and Nest processes and the
+disposable migrated PostgreSQL/Redis services. Preview and web dev-session
+attachment are disabled. The fixture injects sessions issued by the real
+identity core with an in-process fake OTP transport, never via production
+provisioning. Browser reads/actions go through the real BFF and API; no browser
+route mocks. The smoke checks owner cart read/confirmed clear/reload, another
+customer's empty cart and anonymous/wrong-role denials. It creates no real
+orders, payments, shipments or external messages.
+
+This is not the immutable image/HTTPS/worker deployment rehearsal. The
+root Compose file provisions dependencies only; provider/image packaging and
+real public login remain separate acceptance gates. Do not copy fixture
+credentials or the fixture script into a deployable artifact.
