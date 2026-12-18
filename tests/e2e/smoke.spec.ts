@@ -4,6 +4,7 @@ test("Phase 1 web shell boots", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "خانه نگارین" })).toBeVisible();
   await expect(page.getByText("اسکلت فنی Phase 1 — Sprint 0")).toBeVisible();
+  await expect(page.getByRole("link", { name: "شریک صادراتی" })).toHaveAttribute("href", "/partner");
 });
 
 test("shared empty state is used in domestic and Arabic partner portals", async ({ page }) => {
