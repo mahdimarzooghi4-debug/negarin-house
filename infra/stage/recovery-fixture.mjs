@@ -48,6 +48,7 @@ async function signed(path, token) {
   return url;
 }
 try {
+  await wait((restore ? "http://restore-api:4000" : "http://api:4000") + "/api/v1/ready");
   await wait(web + "/customer/cart");
   await wait(endpoint + "/minio/health/ready");
   if (!restore) {
